@@ -24,6 +24,7 @@ import {
 } from '@opentui/core'
 import { Focus, type App, type ClaudeHost, type ClaudeState } from './app.ts'
 import { claudeArgv, hasClaudeConversation } from './externals.ts'
+import { clearStaleAnswering } from './threads-ui.ts'
 import { S } from './styles.ts'
 
 interface Session {
@@ -51,6 +52,7 @@ function stateHook(word: ClaudeState): { hooks: { type: 'command'; command: stri
 
 const HOOK_SETTINGS = JSON.stringify({
   hooks: {
+    SessionStart: stateHook('idle'),
     UserPromptSubmit: stateHook('working'),
     PreToolUse: stateHook('working'),
     PostToolUse: stateHook('working'),
@@ -66,6 +68,8 @@ const TICK_MS = 150
 
 export class EmbeddedClaude implements ClaudeHost {
   private sessions = new Map<string, Session>()
+  /** What `ask` is holding for a Claude that has not started up yet. */
+  private queued = new Map<string, string[]>()
   private readonly stateDir = mkdtempSync(join(tmpdir(), 'refiner-claude-'))
   private nextFile = 0
 
@@ -152,10 +156,34 @@ export class EmbeddedClaude implements ClaudeHost {
     if (s?.state === 'done') s.state = 'idle'
   }
 
+  ask(root: string, text: string): void {
+    this.start(root)
+    const s = this.sessions.get(root)
+    if (s && s.word !== '') this.type(s, text)
+    else this.queued.set(root, [...(this.queued.get(root) ?? []), text])
+  }
+
+  /**
+   * The text, then enter on its own a moment later: in one write the enter
+   * would arrive as part of a paste and land in the prompt as a newline.
+   */
+  private type(s: Session, text: string): void {
+    s.proc.terminal?.write(text)
+    setTimeout(() => s.proc.terminal?.write('\r'), 150)
+  }
+
   /** Reads every session's state; while one works, its spinner needs a frame. */
   private tick(): void {
     let changed = false
-    for (const [root, s] of this.sessions) changed = this.land(root, s) || changed
+    for (const [root, s] of this.sessions) {
+      changed = this.land(root, s) || changed
+      // Any hook at all — SessionStart first — means it is up and listening.
+      const waiting = this.queued.get(root)
+      if (waiting && s.word !== '') {
+        this.queued.delete(root)
+        for (const text of waiting) this.type(s, text)
+      }
+    }
     const working = [...this.sessions.values()].some((s) => s.state === 'working')
     if (changed || (working && this.app.worktreePicker)) this.app.render()
   }
@@ -180,6 +208,7 @@ export class EmbeddedClaude implements ClaudeHost {
     const watching = this.app.root === root && this.app.focus === Focus.Claude
     if (next === 'done' && watching) next = 'idle'
     if (next === s.state) return false
+    if (s.state === 'working' && (next === 'done' || next === 'idle')) this.stopped(root)
     s.state = next
     if (!watching && (next === 'needs' || next === 'done')) {
       notify(`Claude · ${basename(root)}`, next === 'needs' ? 'needs you' : 'finished')
@@ -224,6 +253,12 @@ export class EmbeddedClaude implements ClaudeHost {
   }
 
   /** Claude exited (`/exit`, a crash): the terminal goes, and its worktree is back on its files. */
+  /** `root`'s Claude stopped: the threads it left marked as being answered are not. */
+  private stopped(root: string): void {
+    if (root === this.app.root) clearStaleAnswering(this.app)
+    else this.app.staleAnswering.add(root)
+  }
+
   private drop(root: string): boolean {
     const s = this.sessions.get(root)
     if (!s) return false
@@ -234,6 +269,7 @@ export class EmbeddedClaude implements ClaudeHost {
 
   private ended(root: string): void {
     if (!this.drop(root)) return
+    this.stopped(root)
     this.app.claudeViewRoots.delete(root)
     if (this.app.root === root && this.app.focus === Focus.Claude) {
       this.app.focus = this.app.claudeReturn ?? Focus.Tree

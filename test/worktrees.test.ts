@@ -639,6 +639,7 @@ function fakeClaude(): ClaudeHost & { roots: Set<string> } {
     has: (root) => roots.has(root),
     state: (root) => (roots.has(root) ? 'idle' : null),
     seen: () => {},
+    ask: (root) => void roots.add(root),
     count: () => roots.size,
     killAll: () => roots.clear(),
   }

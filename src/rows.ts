@@ -117,6 +117,7 @@ export function buildLayout(app: App, contentW: number): Layout {
         expanded: app.expandedThreads.has(t.id),
         drift: app.threadDrift(t.id),
         hostExact: exact,
+        state: app.threadState(t),
       })
       cards.set(t.id, rendered)
       cardStart.set(t.id, rows.length)

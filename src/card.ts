@@ -27,6 +27,7 @@
 
 import type { RGBA, TextChunk } from '@opentui/core'
 import type { StoredComment, StoredThread } from './comments.ts'
+import type { ThreadState } from './app.ts'
 import { highlightBlock } from './codeblocks.ts'
 import { firstLine, renderMarkdown, severityOf, type Severity } from './markdown.ts'
 import type { Drift } from './relocate.ts'
@@ -45,6 +46,8 @@ export interface CardOptions {
    * the range out, so the reader knows the card is not on its exact line.
    */
   hostExact: boolean
+  /** Where the thread stands; `unread` and `answering` lead the header. */
+  state?: ThreadState
 }
 
 /** Left margin, bar, gap: the columns every card row spends before its text. */
@@ -105,6 +108,8 @@ function header(
   const resolved = t.status === 'resolved'
   const out: TextChunk[] = []
   if (resolved) out.push(chunk('✓ ', S.dim))
+  if (opts.state === 'unread') out.push(chunk('● new reply', { fg: S.palette.accent, bold: true }), chunk(SEP, S.dim))
+  else if (opts.state === 'answering') out.push(chunk('Claude answering…', { fg: S.palette.focus, bold: true }), chunk(SEP, S.dim))
   out.push(chunk('@' + (opener?.author ?? ''), resolved ? S.dim : S.mode))
   // Collapsed, the badge is the one thing worth scanning for and the body is
   // hidden, so it rides the header; expanded, the body opens with it.

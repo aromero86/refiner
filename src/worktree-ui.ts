@@ -37,6 +37,7 @@ import {
   worktreePathFor,
 } from './worktrees.ts'
 import { existsSync } from 'node:fs'
+import { clearStaleAnswering } from './threads-ui.ts'
 
 let pickerGen = 0
 
@@ -299,6 +300,7 @@ export async function switchWorktree(app: App, path: string): Promise<void> {
         // Not watchable: `r` still refreshes on demand.
       }
     }
+    if (app.staleAnswering.delete(path) && app.claude.state(path) !== 'working') clearStaleAnswering(app)
     // Each worktree opens the way it was left: in its Claude, or in its files.
     app.claudeReturn = null
     if (app.claudeView) {

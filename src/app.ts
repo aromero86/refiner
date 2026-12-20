@@ -50,6 +50,7 @@ import {
 } from './git.ts'
 import { build as buildTree, flatten, type FlatNode, type Node } from './tree.ts'
 import { Store, type StoredThread } from './comments.ts'
+import { loadReadMarks, saveReadMarks } from './read-marks.ts'
 import { relocateThreads, type Drift } from './relocate.ts'
 import type { MergeState, Worktree } from './worktrees.ts'
 import { highlightDiff, NO_HIGHLIGHTS, type DiffHighlights } from './syntax.ts'
@@ -98,6 +99,11 @@ export interface ClaudeHost {
   state(root: string): ClaudeState | null
   /** You are looking at `root`'s Claude: its `done` has been seen. */
   seen(root: string): void
+  /**
+   * Types `text` into `root`'s Claude and submits it, starting it if needed.
+   * A Claude still starting up gets it once it is ready; a busy one queues it.
+   */
+  ask(root: string, text: string): void
   count(): number
   killAll(): void
 }
@@ -107,9 +113,18 @@ const NO_CLAUDE: ClaudeHost = {
   has: () => false,
   state: () => null,
   seen: () => {},
+  ask: () => {},
   count: () => 0,
   killAll: () => {},
 }
+
+/**
+ * Where a thread stands, from the reader's side. `pending`: your word is last
+ * and nobody has taken it. `answering`: an agent took it (`answering` on the
+ * thread) and has not replied yet. `unread`: an agent replied and you have not
+ * looked at the card since. `replied`: you have, the next word is yours.
+ */
+export type ThreadState = 'pending' | 'answering' | 'unread' | 'replied' | 'resolved'
 
 /** What a worktree's file browser was showing when you left it. */
 interface BrowserView {
@@ -416,6 +431,37 @@ export class App {
    * every toggle would throw away folders the user had deliberately opened.
    */
   private allModeCollapsed = false
+
+  /** Worktrees whose Claude stopped while you were elsewhere: their marks are stale. */
+  staleAnswering = new Set<string>()
+
+  private readMarks = new Map<string, string>()
+  private readMarksRoot = ''
+
+  private marks(): Map<string, string> {
+    if (this.readMarksRoot !== this.root) {
+      this.readMarks = loadReadMarks(this.root)
+      this.readMarksRoot = this.root
+    }
+    return this.readMarks
+  }
+
+  threadState(t: StoredThread): ThreadState {
+    if (t.status === 'resolved') return 'resolved'
+    const last = t.comments[t.comments.length - 1]
+    if (last?.role === 'assistant') return this.marks().get(t.id) === last.id ? 'replied' : 'unread'
+    return t.answering ? 'answering' : 'pending'
+  }
+
+  /** The card under the cursor is on screen with the focus on it: its reply has been seen. */
+  markThreadSeen(): void {
+    if (this.focus !== Focus.Content) return
+    const t = this.threadAtCursor()
+    if (!t || this.threadState(t) !== 'unread') return
+    this.marks().set(t.id, t.comments[t.comments.length - 1]!.id)
+    saveReadMarks(this.root, this.readMarks)
+    this.threadsEpoch++
+  }
 
   /** The file browser of each worktree left behind, for `enterRoot` to bring back. */
   private rootViews = new Map<string, BrowserView>()

@@ -69,11 +69,15 @@ export const KEYMAP: readonly KeySection[] = [
       { keys: 'e', what: 'on a card: edit your last comment in the thread' },
       { keys: 'x', what: 'on a card: resolve the thread, or reopen it — resolved folds to one muted row' },
       { keys: 'D', what: 'on a card: delete the whole thread (asks first)' },
+      {
+        keys: 'R',
+        what: 'on a card or in the list: this worktree\'s Claude answers the thread in place (/refine-resolve <id>), starting it if needed — it reads "Claude answering…" until the reply, then "new reply" until you look at it',
+      },
       { keys: 'z', what: 'expand every card in the file, or collapse them all' },
       { keys: 'n / N', what: 'next / previous thread, across files in tree order' },
       {
         keys: 'c',
-        what: 'list every thread, grouped by file — enter jumps to it, x resolves or reopens it, o hides the resolved ones',
+        what: 'list every thread, grouped by file — enter jumps to it, x resolves or reopens it, D deletes it (asks first), R sends it to Claude, o hides the resolved ones',
       },
       { keys: 'alt+enter', what: 'save what you wrote (alt+s and ⌃s work too)' },
       { keys: 'esc', what: 'cancel writing' },

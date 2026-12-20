@@ -11,6 +11,15 @@ Como no hay tags todavía, cada versión lista los commits que la componen.
 
 ### Añadido
 
+- **Mandar un thread a Claude (`R`)**: sobre una tarjeta o en la lista de `c`,
+  el Claude de este worktree lo responde ahí mismo con `/refine-resolve <id>`,
+  arrancándolo si hace falta. Cada thread dice dónde está: "Claude answering…"
+  mientras lo coge un agente (campo `answering`, que `refine-resolve` pone a todos
+  los que va a atender, se salta si ya lo tienen y quita al contestar), y "new
+  reply" hasta que pasas el cursor por su tarjeta (`.refiner/read.json`). La
+  cabecera los cuenta. Si el Claude que lo cogió se para sin contestar, la marca
+  se quita. `D` borra un thread también desde la lista.
+
 - **Claude dentro de refiner (`ctrl+space`)**: un `claude` por worktree, en su
   propio PTY y pintado con el terminal incrustado de OpenTUI (Ghostty).
   `ctrl+space` te pone a escribir en él (lo arranca si no está) y la misma tecla

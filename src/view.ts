@@ -504,6 +504,7 @@ export class View {
   render(): void {
     const app = this.app
     if (app.width === 0 || app.height === 0) return
+    app.markThreadSeen()
 
     if (this.themeEpoch !== app.themeEpoch) {
       this.themeEpoch = app.themeEpoch
@@ -542,6 +543,13 @@ export class View {
         ? `${open} open · ${resolved} resolved`
         : `${open} ${open === 1 ? 'thread' : 'threads'}`
     const counts = `${app.files.length} files · ${app.stagedFileCount()} staged · ${threadCount}`
+    let unread = 0
+    let answering = 0
+    for (const t of app.store.threads) {
+      const st = app.threadState(t)
+      if (st === 'unread') unread++
+      else if (st === 'answering') answering++
+    }
     // The keymap lives behind `k` now, so the header has to advertise it — it is
     // the only thing on screen that tells you the app has more keys.
     const right: TextChunk[] = []
@@ -556,6 +564,8 @@ export class View {
     if (app.store.readOnly) {
       right.push(chunk('store read-only', { ...S.del, bold: true }), chunk(' · ', S.dim))
     }
+    if (unread > 0) right.push(chunk(`${unread} new ${unread === 1 ? 'reply' : 'replies'}`, { fg: S.palette.accent, bold: true }), chunk(' · ', S.dim))
+    if (answering > 0) right.push(chunk(`${answering} answering`, { fg: S.palette.focus, bold: true }), chunk(' · ', S.dim))
     right.push(
       chunk(counts, S.text),
       chunk('  ', S.dim),
@@ -1552,6 +1562,10 @@ export class View {
       chunk(' go to thread · ', S.dim),
       chunk('x', S.hotkey),
       chunk(' resolve / reopen · ', S.dim),
+      chunk('D', S.hotkey),
+      chunk(' delete · ', S.dim),
+      chunk('R', S.hotkey),
+      chunk(' ask Claude · ', S.dim),
       chunk('o', S.hotkey),
       chunk(list.openOnly ? ' show all · ' : ' open only · ', S.dim),
       chunk('esc', S.hotkey),
@@ -1599,10 +1613,13 @@ export class View {
     const bg = isCursor ? S.palette.cursorBg : undefined
     const paint = (style: Style): Style => (bg ? withBg(style, bg) : style)
 
+    const state = app.threadState(t)
     const row: TextChunk[] = [
       isCursor ? chunk('  ▶ ', paint({ fg: S.palette.accent, bold: true })) : chunk('    '),
       chunk(resolved ? '✓ ' : '○ ', paint(muted(S.marker))),
     ]
+    if (state === 'unread') row.push(chunk('new reply ', paint({ fg: S.palette.accent, bold: true })))
+    else if (state === 'answering') row.push(chunk('Claude answering… ', paint({ fg: S.palette.focus, bold: true })))
     if (sev) row.push(chunk(sev.tag + ' ', paint(muted(severityStyle(sev.tag)))))
     if (flag) row.push(chunk(flag, paint(flagStyle)))
     row.push(chunk(loc, paint(muted(S.dir))), chunk('  ', paint(S.text)), chunk(author, paint(muted(S.mode))))

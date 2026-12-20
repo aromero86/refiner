@@ -295,9 +295,10 @@ orden. La fuente de verdad es [`src/keymap.ts`](src/keymap.ts).
 | `e` | Sobre una tarjeta: editar tu último comentario del thread |
 | `x` | Sobre una tarjeta: resolver el thread, o reabrirlo — resuelto se pliega a una sola fila apagada |
 | `D` | Sobre una tarjeta: borrar el thread entero (pide confirmación) |
+| `R` | Sobre una tarjeta o en la lista: el Claude de este worktree responde ese thread ahí mismo (`/refine-resolve <id>`), arrancándolo si hace falta. Se ve "Claude answering…" hasta que contesta, y "new reply" hasta que lo miras |
 | `z` | Desplegar todas las tarjetas del fichero, o plegarlas todas |
 | `n` / `N` | Siguiente / anterior thread, cruzando ficheros en el orden del árbol |
-| `c` | Listar todos los threads del repo, agrupados por fichero — `enter` salta a la tarjeta, `x` resuelve o reabre, `o` oculta los resueltos |
+| `c` | Listar todos los threads del repo, agrupados por fichero — `enter` salta a la tarjeta, `x` resuelve o reabre, `D` lo borra (pregunta antes), `R` se lo manda a Claude, `o` oculta los resueltos |
 | `alt+enter` | Guardar lo que has escrito (`alt+s` y `⌃s` también valen) |
 | `esc` | Cancelar la escritura |
 
@@ -327,7 +328,7 @@ Dentro de cada overlay, además:
   cierra. Todo lo demás va al campo de texto.
 - **Lista de threads** (`c`): se abre sobre el thread bajo el cursor, agrupada por
   fichero en el orden del árbol, con el badge de severidad de cada uno. `↑↓`,
-  `enter` salta a la tarjeta, `x` resuelve o reabre sin salir, `o` alterna entre
+  `enter` salta a la tarjeta, `x` resuelve o reabre sin salir, `D` lo borra (pregunta antes), `R` se lo manda a Claude, `o` alterna entre
   solo abiertos y todos (se recuerda durante la sesión), `esc` o `c` cierran.
 - **Ayuda** (`k`): `↑↓`, `⌃u` / `⌃d`, `home`; `esc`, `k`, `?` o `q` cierran.
 - **Temas** (`t`): `↑↓` previsualiza, `enter` guarda la elección, `esc`, `t` o `q`
