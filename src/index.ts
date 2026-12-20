@@ -18,6 +18,7 @@ import { configureAssetRoot } from './syntax.ts'
 import { View } from './view.ts'
 import { installWatchers } from './watch.ts'
 import { runWeb } from './web/cli.ts'
+import { describeRoot, openWorktreePicker } from './worktree-ui.ts'
 
 const USAGE = `refiner — git code-review TUI
 
@@ -60,7 +61,7 @@ async function main(): Promise<void> {
   // Must run before anything reaches into OpenTUI's asset resolution.
   configureAssetRoot()
 
-  const { theme, themeName, themeOverrides, editor, popup, icons, watch, warning } =
+  const { theme, themeName, themeOverrides, editor, popup, icons, terminal, watch, warning } =
     await loadConfig()
   if (warning) process.stderr.write(`warning: ${warning}\n`)
   // The config's palette goes up first so anything that renders before the app
@@ -76,10 +77,14 @@ async function main(): Promise<void> {
   const app = await App.create(source)
   app.initTheme(themeName, themeOverrides)
   app.root = root
+  await describeRoot(app)
+  // The panel was on screen last time: it comes back with its list.
+  if (app.worktreePanel) openWorktreePicker(app)
   app.author = (await gitUserName()) || guessUser()
   app.editor = editor
   app.popup = popup
   app.icons = icons
+  app.terminal = terminal
 
   const renderer = await createCliRenderer({
     // The console overlay would swallow keys we bind; errors surface in the
@@ -101,8 +106,10 @@ async function main(): Promise<void> {
 
   // After the first load, so a burst of startup events can't fight it.
   if (watch) {
+    // Kept on the app so a worktree switch (`w`) can move them to the new root.
+    app.startWatching = (r) => installWatchers(app, r)
     try {
-      installWatchers(app, root)
+      app.stopWatching = app.startWatching(root)
     } catch {
       // Not watchable: `r` still refreshes on demand.
     }

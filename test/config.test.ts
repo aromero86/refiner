@@ -140,3 +140,18 @@ test('popup size defaults to 90% and is clamped to something usable', async () =
   await Bun.write(cfg, 'popup_width = "big"\n')
   expect((await loadConfig(cfg)).popup.widthPct).toBe(90)
 })
+
+test('terminal: config.toml, else $TERMINAL, else xdg-terminal-exec', async () => {
+  const saved = process.env['TERMINAL']
+  try {
+    delete process.env['TERMINAL']
+    expect((await loadConfig(cfg)).terminal).toEqual(['xdg-terminal-exec'])
+    process.env['TERMINAL'] = 'foot'
+    expect((await loadConfig(cfg)).terminal).toEqual(['foot'])
+    await Bun.write(cfg, 'terminal = "kitty --single-instance"\n')
+    expect((await loadConfig(cfg)).terminal).toEqual(['kitty', '--single-instance'])
+  } finally {
+    if (saved === undefined) delete process.env['TERMINAL']
+    else process.env['TERMINAL'] = saved
+  }
+})

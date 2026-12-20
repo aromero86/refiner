@@ -16,9 +16,10 @@ import { App, Focus, ViewMode } from './app.ts'
 import { flatten } from './tree.ts'
 import { keyString } from './keys.ts'
 import { BUILTIN_THEMES } from './theme.ts'
-import { openEditor, openLazygit, openSerie } from './externals.ts'
+import { openClaude, openEditor, openLazygit, openSerie } from './externals.ts'
 import { toggleFullStage, toggleStaged } from './staging.ts'
 import { handleFinderKey, openFinder } from './finder.ts'
+import { handleWorktreeKey, reloadPicker, toggleWorktreePanel } from './worktree-ui.ts'
 import {
   handleCardKey,
   handleComposeKey,
@@ -64,9 +65,16 @@ function shutdown(renderer: CliRenderer): void {
  * drive the app through it with the normalized key strings.
  */
 export function route(app: App, renderer: CliRenderer, key: string): boolean {
+  // Mid worktree switch every key is dropped: a staging press landing after the
+  // chdir would write the old file's patch into the new index. It lasts as long
+  // as one reload.
+  if (app.switching) return true
   // Overlays get first refusal, outermost first, so their keys never leak into
   // whatever is behind them.
   if (app.confirm) return handleConfirmKey(app, key)
+  // Naming a new worktree is the panel's one modal moment: the field owns the
+  // keyboard until enter or esc.
+  if (app.worktreePicker?.naming) return handleWorktreeKey(app, key)
   if (app.themePicker) return handleThemePickerKey(app, key)
   if (app.help) return handleHelpKey(app, key)
   if (app.threadList) return handleThreadListKey(app, key)
@@ -79,10 +87,18 @@ export function route(app: App, renderer: CliRenderer, key: string): boolean {
   // globally, and on a thread the thread is what you mean; what the card does
   // not claim (arrows, paging, `h`, `tab`…) falls through to the pane as usual.
   if (app.focus === Focus.Content && app.threadAtCursor() && handleCardKey(app, key)) return true
+  // The worktree panel speaks first while it has the focus, the same as a card:
+  // `n` and `C` mean something globally, and there they mean the worktree.
+  if (app.focus === Focus.Worktrees && handleWorktreeKey(app, key)) return true
   if (handleGlobalKey(app, renderer, key)) return true
-  return app.focus === Focus.Tree
-    ? handleTreeKey(app, key)
-    : handleContentKey(app, renderer, key)
+  switch (app.focus) {
+    case Focus.Tree:
+      return handleTreeKey(app, key)
+    case Focus.Content:
+      return handleContentKey(app, renderer, key)
+    default:
+      return false
+  }
 }
 
 /**
@@ -107,6 +123,7 @@ function handleGlobalKey(app: App, renderer: CliRenderer, key: string): boolean 
       // whatever error is on screen.
       app.err = null
       void app.refresh()
+      reloadPicker(app)
       return true
     case 'g':
       void openLazygit(app, renderer)
@@ -142,6 +159,14 @@ function handleGlobalKey(app: App, renderer: CliRenderer, key: string): boolean 
       // diff that row back; the header advertises the key so it stays findable.
       app.help = { scrollY: 0, bodyHeight: 0 }
       return true
+    case 'w':
+      toggleWorktreePanel(app)
+      return true
+    case 'a':
+      // A new terminal window with Claude in this worktree. Not a popup: it
+      // outlives refiner and a worktree switch, and nothing here waits for it.
+      openClaude(app)
+      return true
     case 't':
       // Opens on the palette in force, so ↑↓ moves away from where you are
       // rather than from the top of a list.
@@ -170,17 +195,18 @@ function handleGlobalKey(app: App, renderer: CliRenderer, key: string): boolean 
       })
       app.persistState()
       return true
+    // The panes in a row: worktrees (when on screen) │ tree │ diff.
     case 'left':
       app.withStableCursor(() => {
-        app.focus = Focus.Tree
+        if (app.focus === Focus.Content) app.focus = Focus.Tree
+        else if (app.focus === Focus.Tree && app.worktreePanel) app.focus = Focus.Worktrees
       })
       return true
     case 'right':
-      if (app.selectedPath !== '') {
-        app.withStableCursor(() => {
-          app.focus = Focus.Content
-        })
-      }
+      app.withStableCursor(() => {
+        if (app.focus === Focus.Worktrees) app.focus = Focus.Tree
+        else if (app.focus === Focus.Tree && app.selectedPath !== '') app.focus = Focus.Content
+      })
       return true
     default:
       return false
@@ -442,9 +468,9 @@ function handleContentKey(app: App, renderer: CliRenderer, key: string): boolean
   return true
 }
 
-/** Whether a text widget owns the keyboard: the finder's input or the compose textarea. */
+/** Whether a text widget owns the keyboard: the finder's input, the compose textarea or the worktree name. */
 export function textFieldActive(app: App): boolean {
-  return app.finder !== null || app.compose !== null
+  return app.finder !== null || app.compose !== null || app.worktreePicker?.naming === true
 }
 
 export { ViewMode }

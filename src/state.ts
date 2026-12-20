@@ -30,10 +30,12 @@ export interface UIState {
    * dropped) falls back to the default rather than to a blank screen.
    */
   themeName: string
+  /** The worktree panel (`w`) is on screen, at the left of the tree. */
+  worktreePanel: boolean
 }
 
 export function defaultUIState(): UIState {
-  return { treeAutoHide: false, treeWidthPct: 35, themeName: '' }
+  return { treeAutoHide: false, treeWidthPct: 35, themeName: '', worktreePanel: false }
 }
 
 export function statePath(): string {
@@ -52,6 +54,7 @@ export async function loadState(): Promise<UIState> {
       s.treeWidthPct = raw.treeWidthPct
     }
     if (typeof raw.themeName === 'string') s.themeName = raw.themeName
+    if (typeof raw.worktreePanel === 'boolean') s.worktreePanel = raw.worktreePanel
     return s
   } catch {
     return s

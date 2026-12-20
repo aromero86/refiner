@@ -26,6 +26,7 @@
 import { watch, type FSWatcher } from 'node:fs'
 import { join, sep } from 'node:path'
 import type { App } from './app.ts'
+import { gitDirOf } from './worktrees.ts'
 
 /** Where the store lives, relative to the repo root, in recursive-event form. */
 const STORE_REL = '.refiner/comments.json'
@@ -148,11 +149,21 @@ export function installWatchers(app: App, repoRoot: string): () => void {
     true,
   )
 
-  add(join(repoRoot, '.git'), (file) => {
-    // `index` covers add/reset/commit; HEAD covers checkout. Ignore the rest —
-    // .git is busy with lock files and object writes we don't care about.
-    if (file === 'index' || file === 'HEAD') schedule()
-  })
+  // Asked of git rather than assumed to be `<root>/.git`: in a linked worktree
+  // that is a FILE pointing at `.git/worktrees/<name>/`, which is where its own
+  // `index` and `HEAD` live — watching the pointer saw neither, so staging and
+  // commits made there never refreshed the view.
+  let closed = false
+  void gitDirOf(repoRoot)
+    .then((dir) => {
+      if (closed) return
+      add(dir, (file) => {
+        // `index` covers add/reset/commit; HEAD covers checkout. Ignore the rest —
+        // .git is busy with lock files and object writes we don't care about.
+        if (file === 'index' || file === 'HEAD') schedule()
+      })
+    })
+    .catch(() => {})
 
   // Fire and forget: the watch is already live, and an event arriving before the
   // list does costs one spurious refresh, not a missed one.
@@ -161,6 +172,7 @@ export function installWatchers(app: App, repoRoot: string): () => void {
   })
 
   return () => {
+    closed = true
     if (timer) clearTimeout(timer)
     for (const w of watchers) w.close()
   }
@@ -270,6 +282,8 @@ export function overlayOpen(app: App): boolean {
     app.finder !== null ||
     app.help !== null ||
     app.themePicker !== null ||
+    app.worktreePicker !== null ||
+    app.switching ||
     app.confirm !== null
   )
 }
