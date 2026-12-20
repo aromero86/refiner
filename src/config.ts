@@ -69,6 +69,12 @@ export interface Config {
   popup: PopupConfig
   icons: IconConfig
   /**
+   * The terminal `a` opens Claude in, already split: config.toml's `terminal`,
+   * else $TERMINAL, else `xdg-terminal-exec` (the freedesktop default-terminal
+   * launcher). Never empty.
+   */
+  terminal: string[]
+  /**
    * Reload by itself when an agent, the VSCode extension or git changes something
    * under refiner. Off falls back to pressing `r`.
    */
@@ -144,6 +150,15 @@ function resolveEditor(configured: unknown): string[] {
   return parts.length > 0 ? parts : ['nvim']
 }
 
+function resolveTerminal(configured: unknown): string[] {
+  const raw =
+    (typeof configured === 'string' && configured.trim() !== '' ? configured : '') ||
+    process.env['TERMINAL'] ||
+    'xdg-terminal-exec'
+  const parts = raw.trim().split(/\s+/).filter((p) => p !== '')
+  return parts.length > 0 ? parts : ['xdg-terminal-exec']
+}
+
 function resolveLineStyle(command: string[], configured: unknown): LineStyle {
   if (configured === 'plus' || configured === 'suffix' || configured === 'none') {
     return configured
@@ -162,6 +177,7 @@ export function defaultConfig(): Config {
     editor: { command, lineStyle: resolveLineStyle(command, undefined) },
     popup: { widthPct: DEFAULT_POPUP_PCT, heightPct: DEFAULT_POPUP_PCT },
     icons: { ...DEFAULT_ICONS },
+    terminal: resolveTerminal(undefined),
     watch: true,
   }
 }
@@ -225,6 +241,7 @@ export async function loadConfig(path = configPath()): Promise<Config> {
     editor,
     popup,
     icons: resolveIcons(obj['icons']),
+    terminal: resolveTerminal(obj['terminal']),
     watch: typeof obj['watch'] === 'boolean' ? obj['watch'] : true,
   }
 }

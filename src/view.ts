@@ -26,7 +26,9 @@ import {
   type CliRenderer,
   type TextChunk,
 } from '@opentui/core'
-import { App, fileModeLabel, Focus, ViewMode, viewModeLabel } from './app.ts'
+import { App, fileModeLabel, Focus, ViewMode, viewModeLabel, type WorktreeRow } from './app.ts'
+import { worktreeName } from './worktrees.ts'
+import { creationPreview } from './worktree-ui.ts'
 import { BUILTIN_THEMES } from './theme.ts'
 import { KEYMAP } from './keymap.ts'
 import type { StoredThread } from './comments.ts'
@@ -104,6 +106,15 @@ export class View {
   private ruleTitleText!: TextRenderable
   private treeBox!: BoxRenderable
   private treeText!: TextRenderable
+  /** The worktree panel (`w`) and the rule between it and the tree, with their title cells. */
+  private wtTitleBox!: BoxRenderable
+  private wtTitleText!: TextRenderable
+  private wtRuleTitleBox!: BoxRenderable
+  private wtRuleTitleText!: TextRenderable
+  private wtBox!: BoxRenderable
+  private wtText!: TextRenderable
+  private wtRuleBox!: BoxRenderable
+  private wtRuleText!: TextRenderable
   private ruleBox!: BoxRenderable
   private ruleText!: TextRenderable
   private contentBox!: BoxRenderable
@@ -114,6 +125,13 @@ export class View {
 
   private themeBox!: BoxRenderable
   private themeText!: TextRenderable
+
+  private worktreeBox!: BoxRenderable
+  private worktreeText!: TextRenderable
+  /** The branch-name field `n` opens; hidden otherwise. */
+  private worktreeInput!: InputRenderable
+  /** Below the field: the preview, the note, the key hints. */
+  private worktreeFoot!: TextRenderable
   /** Every overlay built by `overlayBox`, so a theme change can restamp them. */
   private overlays: BoxRenderable[] = []
   /** The palette generation these renderables were last painted for. */
@@ -155,6 +173,10 @@ export class View {
       setFinderValue: (v) => {
         this.finderInput.value = v
       },
+      worktreeNameValue: () => this.worktreeInput.value,
+      setWorktreeNameValue: (v) => {
+        this.worktreeInput.value = v
+      },
     }
   }
 
@@ -172,6 +194,9 @@ export class View {
 
     if (app.finder !== null) this.finderInput.focus()
     else this.finderInput.blur()
+
+    if (app.worktreePicker?.naming && this.worktreeInput.visible) this.worktreeInput.focus()
+    else this.worktreeInput.blur()
   }
 
   private build(): void {
@@ -234,6 +259,15 @@ export class View {
     this.contentTitleText = new TextRenderable(ctx, { content: '', wrapMode: 'none' })
     contentTitleBox.add(this.contentTitleText)
 
+    this.wtTitleBox = new BoxRenderable(ctx, { paddingLeft: 1, paddingRight: 1, flexShrink: 0 })
+    this.wtTitleText = new TextRenderable(ctx, { content: '', wrapMode: 'none' })
+    this.wtTitleBox.add(this.wtTitleText)
+    this.wtRuleTitleBox = new BoxRenderable(ctx, { width: RULE_W, flexShrink: 0 })
+    this.wtRuleTitleText = new TextRenderable(ctx, { content: '', wrapMode: 'none' })
+    this.wtRuleTitleBox.add(this.wtRuleTitleText)
+
+    this.titleRow.add(this.wtTitleBox)
+    this.titleRow.add(this.wtRuleTitleBox)
     this.titleRow.add(this.treeTitleBox)
     this.titleRow.add(this.ruleTitleBox)
     this.titleRow.add(contentTitleBox)
@@ -272,6 +306,25 @@ export class View {
     this.contentText = new TextRenderable(ctx, { content: '', wrapMode: 'none' })
     this.contentBox.add(this.contentText)
 
+    // Same opacity rule as the tree's box, for the same reason.
+    this.wtBox = new BoxRenderable(ctx, {
+      backgroundColor: S.palette.background,
+      paddingLeft: 1,
+      paddingRight: 1,
+      flexShrink: 0,
+    })
+    this.wtText = new TextRenderable(ctx, { content: '', wrapMode: 'none' })
+    this.wtBox.add(this.wtText)
+    this.wtRuleBox = new BoxRenderable(ctx, {
+      width: RULE_W,
+      backgroundColor: S.palette.background,
+      flexShrink: 0,
+    })
+    this.wtRuleText = new TextRenderable(ctx, { content: '', wrapMode: 'none' })
+    this.wtRuleBox.add(this.wtRuleText)
+
+    middle.add(this.wtBox)
+    middle.add(this.wtRuleBox)
     middle.add(this.treeBox)
     middle.add(this.ruleBox)
     middle.add(this.contentBox)
@@ -328,6 +381,25 @@ export class View {
     this.themeText = new TextRenderable(ctx, { content: '', wrapMode: 'none' })
     this.themeBox.add(this.themeText)
 
+    this.worktreeBox = this.overlayBox()
+    this.worktreeText = new TextRenderable(ctx, { content: '', wrapMode: 'none' })
+    this.worktreeInput = new InputRenderable(ctx, {
+      placeholder: 'branch name — new from the base, or an existing one',
+      placeholderColor: S.palette.muted,
+      textColor: S.palette.foreground,
+      focusedTextColor: S.palette.foreground,
+    })
+    this.worktreeInput.visible = false
+    this.worktreeFoot = new TextRenderable(ctx, { content: '', wrapMode: 'none' })
+    this.worktreeBox.add(this.worktreeText)
+    this.worktreeBox.add(this.worktreeInput)
+    this.worktreeBox.add(this.worktreeFoot)
+    // The preview under the field follows what is typed; the widget's value only
+    // changes after our key handler ran, so redraw on its own event.
+    this.worktreeInput.on(InputRenderableEvents.INPUT, () => {
+      if (this.app.worktreePicker?.naming) this.render()
+    })
+
     this.finderBox.add(this.finderTitle)
     this.finderBox.add(this.finderInput)
     this.finderBox.add(this.finderText)
@@ -345,6 +417,7 @@ export class View {
     root.add(this.listBox)
     root.add(this.finderBox)
     root.add(this.helpBox)
+    root.add(this.worktreeBox)
     root.add(this.confirmBox)
     root.add(this.themeBox)
   }
@@ -361,14 +434,14 @@ export class View {
   private applyPalette(): void {
     const p = S.palette
     this.renderer.setBackgroundColor(p.background)
-    for (const box of [this.treeBox, this.ruleBox, this.contentBox]) {
+    for (const box of [this.wtBox, this.wtRuleBox, this.treeBox, this.ruleBox, this.contentBox]) {
       box.backgroundColor = p.background
     }
     for (const box of this.overlays) {
       box.backgroundColor = p.background
       box.borderColor = p.primary
     }
-    for (const input of [this.composeInput, this.finderInput]) {
+    for (const input of [this.composeInput, this.finderInput, this.worktreeInput]) {
       input.placeholderColor = p.muted
       input.textColor = p.foreground
       input.focusedTextColor = p.foreground
@@ -416,6 +489,7 @@ export class View {
     this.renderFinder()
     this.renderHelp()
     this.renderThemePicker()
+    this.renderWorktreePicker()
     this.renderConfirm()
     this.syncWidgetFocus()
   }
@@ -425,11 +499,12 @@ export class View {
     // The file-list mode and the view mode used to ride here too. They moved
     // down to the title of the pane each one actually describes, which leaves
     // this row holding only what is true of the session as a whole.
-    const left: TextChunk[] = [
-      chunk(app.repoName, S.appName),
-      chunk(' · ', S.dim),
-      chunk(app.modeLabel(), S.mode),
-    ]
+    const left: TextChunk[] = [chunk(app.repoName, S.appName)]
+    // Only in a linked worktree: in the main one the branch is the usual state of
+    // affairs, and the label is there to say "you are not where you started".
+    const wt = app.worktreeLabel()
+    if (wt !== '') left.push(chunk(' ⎇ ', S.dim), chunk(wt, S.hotkey))
+    left.push(chunk(' · ', S.dim), chunk(app.switching ? 'switching…' : app.modeLabel(), S.mode))
     // Counts threads, and says so. This used to read "N comments" while
     // counting threads — exactly the confusion this pass removes. Once anything
     // is resolved the count splits, because "4 threads" with three of them done
@@ -474,6 +549,24 @@ export class View {
     const innerH = app.paneInnerHeight()
     const showTree = !app.treeHidden()
     const treeFocused = app.focus === Focus.Tree
+
+    const showWt = app.worktreePanel
+    this.wtBox.visible = showWt
+    this.wtTitleBox.visible = showWt
+    this.wtRuleBox.visible = showWt
+    this.wtRuleTitleBox.visible = showWt
+    if (showWt) {
+      const wtW = app.worktreePanelWidth()
+      const wtInnerW = Math.max(1, wtW - PANE_PAD_W)
+      this.wtBox.width = wtW
+      this.wtTitleBox.width = wtW
+      this.wtTitleText.content = rowsToStyledText([this.buildWorktreeTitle(wtInnerW)])
+      this.wtText.content = this.buildWorktreePanel(wtInnerW, innerH)
+      this.wtRuleTitleText.content = rowsToStyledText([[chunk(RULE_V, S.paneRule)]])
+      this.wtRuleText.content = rowsToStyledText(
+        Array.from({ length: innerH }, () => [chunk(RULE_V, S.paneRule)]),
+      )
+    }
 
     // A hidden tree takes its title and the rule with it, and the diff pane's
     // flexGrow claims the whole width.
@@ -525,19 +618,30 @@ export class View {
    */
   private buildRuleRow(junction: string, fill: Style, junctionStyle: Style): StyledText {
     const app = this.app
-    if (app.treeHidden()) {
-      return rowsToStyledText([[chunk(RULE_H.repeat(Math.max(0, app.width)), fill)]])
+    // The columns the vertical rules stand on: after the worktree panel, and
+    // after the tree. Either may be absent.
+    const cols: number[] = []
+    let x = 0
+    if (app.worktreePanel) {
+      x += app.worktreePanelWidth()
+      cols.push(x)
+      x += app.worktreeRuleWidth()
     }
-    const treeW = app.treePanelWidth()
-    const tail = Math.max(0, app.width - treeW - RULE_W)
-    return rowsToStyledText([
-      [
-        chunk(RULE_H.repeat(treeW), fill),
-        chunk(junction, junctionStyle),
-        chunk(RULE_H.repeat(tail), fill),
-      ],
-    ])
+    if (!app.treeHidden()) {
+      x += app.treePanelWidth()
+      cols.push(x)
+    }
+    const row: TextChunk[] = []
+    let at = 0
+    for (const c of cols) {
+      if (c > at) row.push(chunk(RULE_H.repeat(c - at), fill))
+      row.push(chunk(junction, junctionStyle))
+      at = c + 1
+    }
+    row.push(chunk(RULE_H.repeat(Math.max(0, app.width - at)), fill))
+    return rowsToStyledText([row])
   }
+
 
   /**
    * The diff pane's title row: the path on the left, and on the right what the
@@ -562,6 +666,77 @@ export class View {
         : [chunk(app.selectedPath, focused ? S.paneTitleFocus : S.paneTitle)]
 
     return rowsToStyledText([pinRight(left, right, w)])
+  }
+
+  // --------------------------------------------------------------- worktrees
+
+  /** The panel's title: what it lists, lit while it has the focus. */
+  private buildWorktreeTitle(w: number): TextChunk[] {
+    const app = this.app
+    const focused = app.focus === Focus.Worktrees
+    const left = [chunk('WORKTREES', focused ? S.paneTitleFocus : S.paneTitle)]
+    const n = app.worktreePicker?.rows.length ?? 0
+    return pinRight(left, n > 0 ? [chunk(String(n), S.dim)] : [], w)
+  }
+
+  /**
+   * The worktree panel: one row per worktree, `●` where you are, the branch
+   * (the directory when detached), and its tags pinned right in a few columns —
+   * the panel is narrow, so each tag is a glyph and a count. Threads are not
+   * among them: they are counted only to warn before a removal loses them. Under the list, the
+   * picker's note, and while the panel has the focus, its keys.
+   */
+  private buildWorktreePanel(w: number, h: number): StyledText {
+    const app = this.app
+    const p = app.worktreePicker
+    if (!p || (p.loading && p.rows.length === 0)) return rowsToStyledText([[chunk('Loading…', S.dim)]])
+
+    const focused = app.focus === Focus.Worktrees
+    const foot: TextChunk[][] = []
+    if (p.note !== '') {
+      for (const line of wrapLine(p.note, w).slice(0, 3)) foot.push([chunk(line, S.hotkey)])
+    }
+    if (focused) {
+      foot.push(clampRow([chunk('↵', S.hotkey), chunk(' switch  ', S.dim), chunk('n', S.hotkey), chunk(' new', S.dim)], w))
+      foot.push(clampRow([chunk('D', S.hotkey), chunk(' delete  ', S.dim), chunk('C', S.hotkey), chunk(' clean merged', S.dim)], w))
+    }
+    const listH = Math.max(1, h - (foot.length > 0 ? foot.length + 1 : 0))
+
+    let start = Math.max(0, p.cursor - Math.floor(listH / 2))
+    const end = Math.min(p.rows.length, start + listH)
+    start = Math.max(0, end - listH)
+    const rows: TextChunk[][] = []
+    for (let i = start; i < end; i++) {
+      rows.push(this.buildWorktreePanelRow(p.rows[i]!, i === p.cursor, focused, w))
+    }
+    if (foot.length > 0) {
+      while (rows.length < listH) rows.push([])
+      rows.push([], ...foot)
+    }
+    return rowsToStyledText(rows)
+  }
+
+  private buildWorktreePanelRow(r: WorktreeRow, isCursor: boolean, focused: boolean, w: number): TextChunk[] {
+    const app = this.app
+    const bg = isCursor ? (focused ? S.palette.cursorBg : S.palette.cursorBgIdle) : undefined
+    const paint = (style: Style): Style => (bg ? withBg(style, bg) : style)
+    const here = r.wt.path === app.root
+    const label = r.wt.branch || worktreeName(r.wt)
+    const left: TextChunk[] = [
+      chunk(here ? '● ' : '  ', paint(S.marker)),
+      chunk(label, paint(here ? { ...S.text, bold: true } : r.wt.branch ? S.text : S.dim)),
+    ]
+    const tags: TextChunk[] = []
+    const tag = (text: string, style: Style): void => {
+      tags.push(chunk(' ', paint(S.text)), chunk(text, paint(style)))
+    }
+    if (r.wt.prunable) tag('✗', S.del)
+    if (r.wt.locked) tag('⚿', S.hotkey)
+    if (r.merge === 'merged') tag('✓', { ...S.add, bold: true })
+    if (r.dirty !== null && r.dirty > 0) tag(`±${r.dirty}`, S.del)
+    else if (r.dirty !== null && r.dirty < 0) tag('±?', S.del)
+    if (r.merge === null || r.dirty === null) tag('…', S.dim)
+    return pinRight(left, tags, w, bg ? { bg } : undefined)
   }
 
   // -------------------------------------------------------------------- tree
@@ -957,8 +1132,17 @@ export class View {
     }
 
     const pad = Math.max(confirm.yes.length, confirm.no.length)
-    const rows: TextChunk[][] = [
-      [chunk(confirm.title, S.appName)],
+    const rows: TextChunk[][] = [[chunk(confirm.title, S.appName)]]
+    const maxW = Math.max(10, app.width - 6)
+    if (confirm.detail && confirm.detail.length > 0) {
+      rows.push([])
+      for (const line of confirm.detail) rows.push([chunk(truncate(line, maxW), S.text)])
+    }
+    if (confirm.warning) {
+      rows.push([])
+      rows.push([chunk(truncate('⚠ ' + confirm.warning, maxW), { ...S.del, bold: true })])
+    }
+    rows.push(
       [],
       [
         chunk('y', S.hotkey),
@@ -972,7 +1156,7 @@ export class View {
         chunk('esc', S.hotkey),
         chunk('    ' + confirm.no.padEnd(pad), S.text),
       ],
-    ]
+    )
 
     const innerW = Math.max(...rows.map(chunksWidth))
     const outerW = Math.min(app.width, innerW + 6)
@@ -1106,6 +1290,58 @@ export class View {
     this.themeBox.left = Math.max(0, Math.floor((app.width - outerW) / 2))
     this.themeBox.top = Math.max(0, Math.floor((app.height - totalH) / 2))
     this.themeBox.visible = true
+  }
+
+  /**
+   * renderWorktreePicker draws the one overlay the worktree panel still has:
+   * the name field `n` opens, with where the worktree would land.
+   */
+  private renderWorktreePicker(): void {
+    const app = this.app
+    const p = app.worktreePicker
+    if (!p?.naming) {
+      this.worktreeBox.visible = false
+      this.worktreeInput.visible = false
+      return
+    }
+    const contentW = Math.min(80, Math.max(40, app.width - 8))
+    const rowW = Math.max(1, contentW - 4)
+    const rows: TextChunk[][] = [[chunk('New worktree', S.appName)], []]
+    const foot: TextChunk[][] = []
+    const preview = creationPreview(app, this.worktreeInput.value)
+    foot.push(
+      preview
+        ? clampRow(
+            [
+              chunk('→ ', S.dim),
+              chunk(preview.shown, S.text),
+              chunk(p.base !== '' ? ` · from ${p.base} if the branch is new` : '', S.dim),
+            ],
+            rowW,
+          )
+        : [],
+    )
+    foot.push(p.note !== '' ? clampRow([chunk(p.note, S.hotkey)], rowW) : [])
+    foot.push(
+      clampRow(
+        [chunk('enter', S.hotkey), chunk(' create and switch · ', S.dim), chunk('esc', S.hotkey), chunk(' cancel', S.dim)],
+        rowW,
+      ),
+    )
+
+    this.worktreeText.content = rowsToStyledText(rows)
+    this.worktreeText.height = rows.length
+    this.worktreeInput.visible = true
+    this.worktreeInput.width = rowW
+    this.worktreeFoot.content = rowsToStyledText(foot)
+    this.worktreeFoot.height = foot.length
+    const outerW = contentW + 2
+    const totalH = Math.min(app.height, rows.length + 1 + foot.length + OVERLAY_CHROME_H)
+    this.worktreeBox.width = outerW
+    this.worktreeBox.height = totalH
+    this.worktreeBox.left = Math.max(0, Math.floor((app.width - outerW) / 2))
+    this.worktreeBox.top = Math.max(0, Math.floor((app.height - totalH) / 2))
+    this.worktreeBox.visible = true
   }
 
   private renderThreadList(): void {

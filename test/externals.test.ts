@@ -8,7 +8,22 @@
  * regresses silently, so it's pinned here.
  */
 import { expect, test } from 'bun:test'
-import { editorInvocation, tmuxPopupArgs, zellijFloatingArgs } from '../src/externals.ts'
+import { chmod, mkdtemp, rm } from 'node:fs/promises'
+import { realpathSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { App } from '../src/app.ts'
+import { Store } from '../src/comments.ts'
+import { Mode } from '../src/git.ts'
+import {
+  claudeArgv,
+  editorInvocation,
+  hasClaudeConversation,
+  openClaude,
+  terminalArgv,
+  tmuxPopupArgs,
+  zellijFloatingArgs,
+} from '../src/externals.ts'
 import type { EditorConfig } from '../src/config.ts'
 
 /** Read an option's value out of an argv list. */
@@ -41,6 +56,14 @@ test('zellij floating pane is centred with the requested size', () => {
   expect(opt(argv, '--height')).toBe('90%')
   // `--` must come last so the command's own flags aren't eaten by zellij.
   expect(argv[argv.length - 1]).toBe('--')
+})
+
+test('both multiplexers start the child in the given directory — the current worktree', () => {
+  const tmux = tmuxPopupArgs({ widthPct: 90, heightPct: 90 }, 'lazygit', '/repos/app-feat')
+  expect(opt(tmux, '-d')).toBe('/repos/app-feat')
+  const zellij = zellijFloatingArgs({ widthPct: 90, heightPct: 90 }, 'lazygit', '/repos/app-feat')
+  expect(opt(zellij, '--cwd')).toBe('/repos/app-feat')
+  expect(zellij[zellij.length - 1]).toBe('--')
 })
 
 test('the centring offset tracks whatever size is configured', () => {
@@ -99,4 +122,86 @@ test('a deleted line has no working-tree position, so no line argument', () => {
   const { argv, title } = editorInvocation(editor, '/repo/root', 'src/app.ts', 0)
   expect(argv).toEqual(['nvim', '/repo/root/src/app.ts'])
   expect(title).toBe('src/app.ts')
+})
+
+// ------------------------------------------------------------------ `a`: Claude in a new terminal
+
+test('claudeArgv: -c only when there is something to continue', () => {
+  expect(claudeArgv('app-feat', true)).toEqual(['claude', '-c', '-n', 'app-feat'])
+  // Interactive `claude -c` with nothing to continue exits with "conversation
+  // not found" — and takes the new window with it.
+  expect(claudeArgv('app-feat', false)).toEqual(['claude', '-n', 'app-feat'])
+})
+
+test('hasClaudeConversation reads <config>/projects/<cwd, non-alphanumerics as ->', async () => {
+  const cfg = realpathSync(await mkdtemp(join(tmpdir(), 'refiner-claude-')))
+  try {
+    const cwd = '/home/a/repos/app.feat_x'
+    expect(hasClaudeConversation(cwd, cfg)).toBe(false)
+    const dir = join(cfg, 'projects', '-home-a-repos-app-feat-x')
+    await Bun.write(join(dir, 'memory', 'x.md'), '')
+    // A project dir with no conversation in it (memory only) is still "none".
+    expect(hasClaudeConversation(cwd, cfg)).toBe(false)
+    await Bun.write(join(dir, '1962db25.jsonl'), '{}\n')
+    expect(hasClaudeConversation(cwd, cfg)).toBe(true)
+  } finally {
+    await rm(cfg, { recursive: true, force: true })
+  }
+})
+
+test('terminalArgv: xdg-terminal-exec gets its own --dir/--title flags and a `--`', () => {
+  expect(terminalArgv(['xdg-terminal-exec'], '/r/app-feat', 'claude · app-feat', ['claude', '-c'])).toEqual([
+    'xdg-terminal-exec',
+    '--dir=/r/app-feat',
+    '--title=claude · app-feat',
+    '--',
+    'claude',
+    '-c',
+  ])
+})
+
+test('terminalArgv: each known terminal gets the directory its own way', () => {
+  const cmd = ['claude']
+  expect(terminalArgv(['/usr/bin/kitty'], '/w', 't', cmd)).toEqual(['/usr/bin/kitty', '--directory', '/w', '--title', 't', 'claude'])
+  expect(terminalArgv(['foot'], '/w', 't', cmd)).toEqual(['foot', '--working-directory=/w', '--title=t', 'claude'])
+  expect(terminalArgv(['alacritty'], '/w', 't', cmd)).toEqual(['alacritty', '--working-directory', '/w', '--title', 't', '-e', 'claude'])
+  expect(terminalArgv(['wezterm'], '/w', 't', cmd)).toEqual(['wezterm', 'start', '--cwd', '/w', '--', 'claude'])
+  expect(terminalArgv(['ghostty'], '/w', 't', cmd)).toEqual(['ghostty', '-e', 'claude'])
+  // Unknown: the command as trailing argv; the directory comes from the spawn's cwd.
+  expect(terminalArgv(['myterm', '--x'], '/w', 't', cmd)).toEqual(['myterm', '--x', 'claude'])
+})
+
+test('openClaude launches the terminal in the worktree, detached, and returns at once', async () => {
+  const dir = realpathSync(await mkdtemp(join(tmpdir(), 'refiner-term-')))
+  try {
+    const out = join(dir, 'called')
+    const fake = join(dir, 'fake-term')
+    // A stand-in terminal: records where it ran and with what, then exits.
+    await Bun.write(fake, `#!/bin/sh\nprintf '%s\\n' "$PWD" "$@" > '${out}'\n`)
+    await chmod(fake, 0o755)
+    const root = join(dir, 'app-feat')
+    await Bun.write(join(root, '.keep'), '')
+
+    const app = new App({ mode: Mode.Uncommitted, target: '' }, new Store())
+    app.root = root
+    app.terminal = [fake]
+    openClaude(app)
+    expect(app.err).toBeNull()
+
+    const end = Date.now() + 3000
+    while (!(await Bun.file(out).exists()) && Date.now() < end) await Bun.sleep(10)
+    await Bun.sleep(20)
+    // A fresh directory has no conversation, so no -c.
+    expect((await Bun.file(out).text()).trim().split('\n')).toEqual([root, 'claude', '-n', 'app-feat'])
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('openClaude reports a missing terminal instead of failing silently', () => {
+  const app = new App({ mode: Mode.Uncommitted, target: '' }, new Store())
+  app.root = '/tmp'
+  app.terminal = ['no-such-terminal-xyz']
+  openClaude(app)
+  expect(app.err?.message).toContain('terminal not found: no-such-terminal-xyz')
 })

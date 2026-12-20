@@ -35,6 +35,12 @@
 # popup_width  = 90
 # popup_height = 90
 
+# Terminal donde `a` abre Claude: una ventana nueva, en el worktree actual, con
+# `claude -n <worktree>` (con `-c` si ese worktree ya tiene conversación). Por defecto $TERMINAL y, si no, xdg-terminal-exec.
+# Se le pasa el directorio a su manera a xdg-terminal-exec, kitty, foot,
+# alacritty, wezterm y gnome-terminal; a cualquier otro, el comando al final.
+# terminal = "kitty"
+
 # Recargar solo cuando un agente, la extensión de VSCode o git cambian algo bajo
 # refiner (vigila `.refiner/` y `.git/`). A false, refrescas tú con `r`.
 # watch = true
@@ -85,7 +91,7 @@
 
 # tree_guide = "#665c54"   # las líneas ├ └ │ que dibujan la estructura del árbol
 # cursor_bg  = "#3c3836"   # fila bajo el cursor
-# background = "#282828"   # lienzo de los paneles y fondo de los modales. Los
+# background = "#1c2021"   # lienzo de los paneles y fondo de los modales. Los
 #                          # overlays TIENEN que ser opacos o el diff se transparenta
 #                          # a través de su texto.
 

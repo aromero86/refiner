@@ -197,6 +197,41 @@ abierto), los ficheros gigantes y los binarios se sustituyen por una línea de a
 y `space` no hace nada sobre un fichero sin cambios. Al volver a CHANGES, si el
 fichero que estabas viendo no tiene cambios, el panel derecho se vacía.
 
+### Worktrees
+
+`w` muestra u oculta el panel de worktrees: una columna fija a la izquierda del
+árbol con el principal y cada uno de `git worktree list`. `←`/`→` llevan el foco
+de un panel a otro (worktrees │ árbol │ diff), y con el foco en él sus teclas
+actúan sobre el worktree seleccionado; las demás siguen siendo las globales.
+`enter` cambia refiner entero a ese worktree, sin salir. Cada worktree tiene su
+propio índice y su propio `.refiner/comments.json`, así que lo que has stageado
+en uno sigue ahí cuando vuelves, y los threads que deja un agente trabajando en su
+worktree se ven al entrar en él. La cabecera dice dónde estás (`app ⎇ feat-x`) y
+el panel lo marca con `●`.
+
+Cada fila se marca con lo que git sabe de ella: `✓` mergeado, `±N` cambios sin
+commitear y `…` mientras git responde. "Merged" se mide contra la rama por defecto del remoto (`origin/HEAD`, o
+si no `main`/`master`) y reconoce los tres tipos de merge de un PR: merge commit,
+rebase y squash. refiner no hace `fetch` por su cuenta; la cabecera de la lista
+dice cuándo fue el último.
+
+Con `a` abres Claude para el worktree en el que estás: una ventana de terminal
+nueva, en su carpeta, con `claude -n <worktree>`. Si ese worktree ya tiene una
+conversación guardada, añade `-c` para retomarla; así cada worktree tiene la suya.
+La ventana es independiente: cerrar refiner o cambiar de worktree no la cierra. La terminal sale de `$TERMINAL` (o `terminal` en `config.toml`).
+
+Para crear uno: `n` con el foco en el panel pide el nombre de la rama y lo crea al lado
+del repo principal (`../<repo>-<rama>`, fuera de él para que lo que haga un agente
+ahí no refresque la vista del principal), y refiner entra en él. Si la rama no
+existe, sale de la rama base (`origin/main`…) sin upstream, para que un `git pull`
+no te traiga main; si existe, se hace checkout de ella.
+
+Para limpiar: `D` borra el worktree del cursor y `C` todos los mergeados que estén
+limpios. La rama se borra con ellos solo si está mergeada. Nunca se fuerza: un
+worktree con cambios sin commitear no se toca. Y como `.refiner/` suele estar
+ignorado por git (y git borra lo ignorado sin preguntar), la confirmación avisa si
+hay threads abiertos; `C` se salta esos worktrees.
+
 ## Teclas
 
 Esta tabla es el mismo contenido que te enseña `k` dentro de la app, en el mismo
@@ -206,7 +241,7 @@ orden. La fuente de verdad es [`src/keymap.ts`](src/keymap.ts).
 
 | Tecla | Acción |
 |-------|--------|
-| `← →` | Mover el foco entre el árbol de ficheros y el diff |
+| `← →` | Mover el foco entre paneles: worktrees (si está visible) │ árbol │ diff |
 | `b` | Auto-ocultar el árbol mientras el diff tiene el foco |
 | `[` `]` | Estrechar / ensanchar el árbol |
 
@@ -259,6 +294,8 @@ editar y no abrir el editor. Fuera de una tarjeta vuelven a ser las de siempre.
 |-------|--------|
 | `r` | Refrescar — re-lee git y `.refiner/comments.json` |
 | `g` | Abrir lazygit |
+| `a` | Claude en una terminal nueva, en este worktree y con su nombre — retoma su última conversación |
+| `w` | Panel de worktrees, a la izquierda del árbol — con el foco en él: `enter` cambia a uno, `n` crea uno, `D` borra uno, `C` borra todos los mergeados limpios |
 | `k` | Esta ayuda (`?` también) |
 | `t` | Selector de tema — `↑↓` lo aplica de verdad sobre el diff que tienes detrás, `enter` lo deja puesto, `esc` devuelve el que había |
 | `q` / `esc` | Salir — pide confirmación primero |
@@ -346,7 +383,7 @@ pantalla entera y no hay nada que dimensionar.
 | `thread_marker` | `#d3869b` | El `●` junto a los ficheros con threads en el árbol y la barra `┃` de las tarjetas. Es un **primer plano**: por eso es una clave distinta de `thread`, que es un fondo oscuro |
 | `tree_guide` | `#665c54` | Las líneas `├ └ │` que dibujan la estructura del árbol |
 | `cursor_bg` | `#3c3836` | Fila bajo el cursor |
-| `background` | `#282828` | Lienzo de los paneles y fondo de los modales. Los overlays tienen que ser opacos o el diff se transparenta a través de su texto |
+| `background` | `#1c2021` | Lienzo de los paneles y fondo de los modales. Los overlays tienen que ser opacos o el diff se transparenta a través de su texto |
 
 Los fondos de add/del son suaves a propósito: el syntax highlighting pinta encima, y
 un fondo saturado taparía los colores de token.

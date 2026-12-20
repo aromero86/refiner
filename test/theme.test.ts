@@ -140,7 +140,7 @@ test('an unknown name in config.toml falls back without losing the rest of the f
 })
 
 test("the picker's choice outranks config.toml", async () => {
-  await saveState({ treeAutoHide: false, treeWidthPct: 35, themeName: 'vesper' })
+  await saveState({ treeAutoHide: false, treeWidthPct: 35, themeName: 'vesper', worktreePanel: false })
   const app = await App.create(SOURCE)
   app.initTheme('gruvbox-light', emptyOverrides())
   expect(app.themeName).toBe('vesper')
@@ -177,7 +177,7 @@ test('other preferences never latch a theme the user did not pick', async () => 
 })
 
 test('a theme dropped by a later build degrades to the default', async () => {
-  await saveState({ treeAutoHide: false, treeWidthPct: 35, themeName: 'gone' })
+  await saveState({ treeAutoHide: false, treeWidthPct: 35, themeName: 'gone', worktreePanel: false })
   const app = await App.create(SOURCE)
   app.initTheme('also-gone', emptyOverrides())
   expect(app.themeName).toBe(DEFAULT_THEME_NAME)

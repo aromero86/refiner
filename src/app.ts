@@ -51,6 +51,7 @@ import {
 import { build as buildTree, flatten, type FlatNode, type Node } from './tree.ts'
 import { Store, type StoredThread } from './comments.ts'
 import { relocateThreads, type Drift } from './relocate.ts'
+import type { MergeState, Worktree } from './worktrees.ts'
 import { highlightDiff, NO_HIGHLIGHTS, type DiffHighlights } from './syntax.ts'
 import { defaultUIState, loadState, saveState } from './state.ts'
 import {
@@ -73,7 +74,12 @@ import { buildLayout, type DisplayRow, type Layout } from './rows.ts'
 export enum Focus {
   Tree,
   Content,
+  /** The worktree panel (`w`), left of the tree. Only while it is on screen. */
+  Worktrees,
 }
+
+/** Columns of the worktree panel, padding included. Fixed: it lists names, not paths. */
+export const WORKTREE_PANEL_W = 28
 
 /**
  * What the file tree lists.
@@ -222,6 +228,10 @@ export interface Confirm {
   yes: string
   /** What `n` does: `stay`, `keep`. */
   no: string
+  /** Lines under the title saying what `yes` will do, in plain text. */
+  detail?: string[]
+  /** What `yes` will lose, if anything — drawn in the deletion color. */
+  warning?: string
   onYes: () => void
 }
 
@@ -270,6 +280,45 @@ export interface TextInputs {
   setComposeValue(v: string): void
   finderValue(): string
   setFinderValue(v: string): void
+  worktreeNameValue(): string
+  setWorktreeNameValue(v: string): void
+}
+
+/**
+ * One worktree in the picker (`w`). Everything past `wt` arrives in the
+ * background after the list is on screen — null means "still asking git" — so
+ * opening the picker never waits on a `git cherry`.
+ */
+export interface WorktreeRow {
+  wt: Worktree
+  merge: MergeState | null
+  /** `git status` lines; what `git worktree remove` would refuse over. */
+  dirty: number | null
+  /** Open threads in its `.refiner/comments.json`; -1 = unreadable. */
+  threads: number | null
+}
+
+/**
+ * The worktree panel's rows (`w`). Not a modal any more: it lives while the
+ * panel is on screen, and only `naming` takes the keyboard. `cursor` indexes
+ * `rows`. `gen` ties the background lookups to one load of the list, so a slow
+ * answer for a list that has since been reloaded (a delete) lands nowhere.
+ */
+export interface WorktreePicker {
+  cursor: number
+  rows: WorktreeRow[]
+  /** What "merged" is measured against (`origin/main`); '' = no base found. */
+  base: string
+  /** FETCH_HEAD's mtime, so the picker can say how stale "merged" might be. */
+  fetched: Date | null
+  loading: boolean
+  /** One line of feedback — a refusal, git's error, what a cleanup did. */
+  note: string
+  /** A removal is running; the picker ignores keys that would start another. */
+  busy: boolean
+  /** `n` was pressed: the name field owns the keyboard until enter or esc. */
+  naming: boolean
+  gen: number
 }
 
 /** See `App.cursorIdentity`. */
@@ -289,6 +338,8 @@ const NO_INPUTS: TextInputs = {
   setComposeValue: () => {},
   finderValue: () => '',
   setFinderValue: () => {},
+  worktreeNameValue: () => '',
+  setWorktreeNameValue: () => {},
 }
 
 export class App {
@@ -333,6 +384,8 @@ export class App {
   // every render without touching the filesystem.
   treeAutoHide = defaultUIState().treeAutoHide
   treeWidthPct = defaultUIState().treeWidthPct
+  /** The worktree panel is on screen. Its rows live in `worktreePicker`. */
+  worktreePanel = defaultUIState().worktreePanel
 
   /** The palette in force. Always a built-in name; see `initTheme`. */
   themeName = DEFAULT_THEME_NAME
@@ -473,6 +526,24 @@ export class App {
   themePicker: ThemePickerModal | null = null
   /** The yes/no box in force, or null. `q` and `esc` are easy to hit; so is `D`. */
   confirm: Confirm | null = null
+  worktreePicker: WorktreePicker | null = null
+  /**
+   * A worktree switch is between "leave the old root" and "the new one is
+   * loaded". `route()` swallows every key meanwhile: a staging press landing
+   * after the chdir would write the OLD file's patch into the NEW index.
+   */
+  switching = false
+  /** Branch checked out in `root`; '' when detached. For the header. */
+  branch = ''
+  /** `root` is a linked worktree rather than the main one. */
+  linkedWorktree = false
+  /**
+   * Starts the filesystem watchers on a root and returns their stopper. Set by
+   * `main()` when watching is enabled, so a worktree switch can move them; null
+   * when it is off (and in tests).
+   */
+  startWatching: ((root: string) => () => void) | null = null
+  stopWatching: (() => void) | null = null
 
   width = 0
   height = 0
@@ -494,6 +565,8 @@ export class App {
   popup: PopupConfig = defaultConfig().popup
   /** Glyphs for the file tree. */
   icons: IconConfig = defaultConfig().icons
+  /** The terminal `a` opens Claude in. */
+  terminal: string[] = defaultConfig().terminal
 
   inputs: TextInputs = NO_INPUTS
   /** Set by the view; invoked after any state mutation. */
@@ -517,6 +590,7 @@ export class App {
     app.repoName = name
     app.treeAutoHide = state.treeAutoHide
     app.treeWidthPct = state.treeWidthPct
+    app.worktreePanel = state.worktreePanel
     app.themeChoice = state.themeName
     return app
   }
@@ -568,6 +642,7 @@ export class App {
       treeAutoHide: this.treeAutoHide,
       treeWidthPct: this.treeWidthPct,
       themeName: this.themeChoice,
+      worktreePanel: this.worktreePanel,
     }).catch(() => {})
   }
 
@@ -951,6 +1026,46 @@ export class App {
     await this.loadFiles()
     if (gen !== this.loadGen || at === null) return
     if (this.selectedPath !== '' && this.cache.has(this.selectedPath)) this.restoreCursor(at)
+  }
+
+  /**
+   * enterRoot points the app at another worktree: everything derived from the
+   * old root is dropped, the store and the files are loaded from the new one.
+   * The caller (`src/worktree-ui.ts`) has already drained the staging queue,
+   * flushed the store and chdir'd — all three are preconditions, because each
+   * of them would otherwise act on the wrong root after this returns.
+   *
+   * Starts with `clearCaches()`, so every load still in flight for the old root
+   * is discarded on landing; ends in `loadFiles()`, which is the reload that
+   * bump is promised.
+   */
+  async enterRoot(root: string): Promise<void> {
+    this.clearCaches()
+    this.root = root
+    this.selectedPath = ''
+    this.cursor = 0
+    this.contentCursor = 0
+    this.contentScroll = 0
+    this.selectionAnchor = -1
+    this.focus = Focus.Tree
+    this.pendingNavLine = 0
+    this.pendingJumpThread = ''
+    this.collapsedByMode[FileMode.Changes].clear()
+    this.collapsedByMode[FileMode.All].clear()
+    this.allModeCollapsed = false
+    this.expandedThreads.clear()
+    this.drift.clear()
+    this.driftStore = null
+    this.files = []
+    this.nodes = []
+    this.flat = []
+    this.loading = true
+    this.err = null
+    this.store = await Store.loadOrReadOnly()
+    this.err = this.store.loadError
+    this.threadsEpoch++
+    this.render()
+    await this.loadFiles()
   }
 
   async onResize(width: number, height: number): Promise<void> {
@@ -1457,8 +1572,25 @@ export class App {
     return this.treeHidden() ? 0 : 1
   }
 
+  /** The worktree panel's columns; zero while it is hidden. */
+  worktreePanelWidth(): number {
+    return this.worktreePanel ? WORKTREE_PANEL_W : 0
+  }
+
+  /** The rule between the worktree panel and the tree; zero while the panel is hidden. */
+  worktreeRuleWidth(): number {
+    return this.worktreePanel ? 1 : 0
+  }
+
   diffPanelWidth(): number {
-    return Math.max(20, this.width - this.treePanelWidth() - this.paneRuleWidth())
+    return Math.max(
+      20,
+      this.width -
+        this.worktreePanelWidth() -
+        this.worktreeRuleWidth() -
+        this.treePanelWidth() -
+        this.paneRuleWidth(),
+    )
   }
 
   /**
@@ -1630,6 +1762,12 @@ export class App {
         return formatLineLabel(l.oldNum, l.newNum, row.idx + 1, total)
       }
     }
+  }
+
+  /** The header's worktree label: the branch, or the directory when detached. */
+  worktreeLabel(): string {
+    if (!this.linkedWorktree) return ''
+    return this.branch !== '' ? this.branch : this.root.slice(this.root.lastIndexOf('/') + 1)
   }
 
   modeLabel(): string {

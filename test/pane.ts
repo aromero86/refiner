@@ -136,6 +136,8 @@ export function openPane(opts: PaneOptions = {}): App {
     },
     finderValue: () => '',
     setFinderValue: () => {},
+    worktreeNameValue: () => '',
+    setWorktreeNameValue: () => {},
   }
   app.inputs = inputs
   return app

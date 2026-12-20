@@ -16,7 +16,9 @@
  * owns each keystroke, which is the problem tmux already solves.
  */
 
-import { join } from 'node:path'
+import { readdirSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { basename, join } from 'node:path'
 import type { CliRenderer } from '@opentui/core'
 import type { App } from './app.ts'
 import { editorArgv, type EditorConfig, type PopupConfig } from './config.ts'
@@ -55,9 +57,13 @@ function centreOffset(pct: number): number {
  * left to the default because display-popup takes its position semantics from
  * display-menu, where the default is pane-relative.
  */
-export function tmuxPopupArgs(popup: PopupConfig, title: string): string[] {
+export function tmuxPopupArgs(popup: PopupConfig, title: string, cwd = ''): string[] {
   return [
     'display-popup',
+    // The popup is spawned by the tmux SERVER, which starts it in the client's
+    // or session's directory — not ours. Since `w` can move us to another
+    // worktree after launch, that is not even the right repo any more.
+    ...(cwd !== '' ? ['-d', cwd] : []),
     '-E',
     '-b',
     'rounded',
@@ -81,9 +87,11 @@ export function tmuxPopupArgs(popup: PopupConfig, title: string): string[] {
  * itself it cascades new floating panes from its own default offset, which is how a
  * 90% pane ends up hanging off the bottom-right and getting trimmed.
  */
-export function zellijFloatingArgs(popup: PopupConfig, title: string): string[] {
+export function zellijFloatingArgs(popup: PopupConfig, title: string, cwd = ''): string[] {
   return [
     'run',
+    // Same reason as tmux's `-d`: the pane is the zellij server's child, not ours.
+    ...(cwd !== '' ? ['--cwd', cwd] : []),
     '--floating',
     '--close-on-exit',
     '--name',
@@ -163,15 +171,17 @@ async function runFramed(
   argv: string[],
 ): Promise<void> {
   if (inTmux()) {
-    await runExternal(app, renderer, ['tmux', ...tmuxPopupArgs(app.popup, title), ...argv], false)
+    await runExternal(app, renderer, ['tmux', ...tmuxPopupArgs(app.popup, title, app.root), ...argv], false)
   } else if (inZellij()) {
     await runExternal(
       app,
       renderer,
-      ['zellij', ...zellijFloatingArgs(app.popup, title), ...argv],
+      ['zellij', ...zellijFloatingArgs(app.popup, title, app.root), ...argv],
       false,
     )
   } else {
+    // Our own child: it inherits the cwd, which IS `app.root` (the worktree
+    // switch chdirs there).
     await runExternal(app, renderer, argv, true)
   }
 }
@@ -233,4 +243,111 @@ export async function openLazygit(app: App, renderer: CliRenderer): Promise<void
  */
 export async function openSerie(app: App, renderer: CliRenderer): Promise<void> {
   await runFramed(app, renderer, 'serie', ['serie'])
+}
+
+/**
+ * What `a` runs: Claude in the current worktree, named after it — continuing
+ * the worktree's last conversation when it has one.
+ *
+ * `-c` continues the most recent conversation IN THE CWD, and every worktree is
+ * its own directory, so it picks this worktree's. But interactively it does NOT
+ * fall back to a new one: with nothing to continue it prints "conversation not
+ * found" and exits, and the window closes with it. (Under `-p` it does start a
+ * new one, which is how an earlier test of this was fooled.) So whether to pass
+ * it is decided here, by `hasClaudeConversation`. `-n` names the session after
+ * the worktree, so `/resume` and the window title say which task it is.
+ */
+export function claudeArgv(name: string, resume: boolean): string[] {
+  return resume ? ['claude', '-c', '-n', name] : ['claude', '-n', name]
+}
+
+/**
+ * Whether Claude Code has a saved conversation for `cwd`.
+ *
+ * It keeps them as `<config dir>/projects/<cwd>/*.jsonl`, the cwd with every
+ * character that is not a letter or digit turned into `-` (`/home/a/r.x` →
+ * `-home-a-r-x`); the config dir is `$CLAUDE_CONFIG_DIR` or `~/.claude`. That
+ * is Claude Code's internal layout, not a contract, so it is read in the
+ * direction that fails soft: if the layout moves, this answers false and `a`
+ * starts a fresh conversation instead of a window that dies on open.
+ */
+export function hasClaudeConversation(cwd: string, configDir = claudeConfigDir()): boolean {
+  const dir = join(configDir, 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'))
+  try {
+    return readdirSync(dir).some((f) => f.endsWith('.jsonl'))
+  } catch {
+    return false
+  }
+}
+
+function claudeConfigDir(): string {
+  const env = process.env['CLAUDE_CONFIG_DIR']
+  return env !== undefined && env !== '' ? env : join(homedir(), '.claude')
+}
+
+/**
+ * terminalArgv wraps `command` in a NEW terminal window started in `cwd`.
+ *
+ * Terminals disagree on how they take a command and a directory, so the known
+ * ones are spelled out. `xdg-terminal-exec` (what Omarchy and other freedesktop
+ * setups put in $TERMINAL) has flags for both. The rest also get `cwd` from the
+ * spawn itself, which kitty and foot inherit; the ones that need `-e` before
+ * the command get it. Anything unknown is handed the command as trailing argv,
+ * which is the commonest convention.
+ */
+export function terminalArgv(
+  terminal: readonly string[],
+  cwd: string,
+  title: string,
+  command: readonly string[],
+): string[] {
+  const bin = basename(terminal[0] ?? '')
+  switch (bin) {
+    case 'xdg-terminal-exec':
+      return [...terminal, `--dir=${cwd}`, `--title=${title}`, '--', ...command]
+    case 'kitty':
+      return [...terminal, '--directory', cwd, '--title', title, ...command]
+    case 'foot':
+      return [...terminal, `--working-directory=${cwd}`, `--title=${title}`, ...command]
+    case 'wezterm':
+      return [...terminal, 'start', '--cwd', cwd, '--', ...command]
+    case 'gnome-terminal':
+    case 'kgx':
+      return [...terminal, `--working-directory=${cwd}`, '--', ...command]
+    case 'alacritty':
+      return [...terminal, '--working-directory', cwd, '--title', title, '-e', ...command]
+    case 'ghostty':
+    case 'konsole':
+    case 'xterm':
+      return [...terminal, '-e', ...command]
+    default:
+      return [...terminal, ...command]
+  }
+}
+
+/**
+ * openClaude opens a new terminal window running Claude in the current
+ * worktree (`a`).
+ *
+ * The window is NOT ours, unlike everything else in this file: no popup, no
+ * suspend, nothing awaited. It is started under `setsid` — its own session, so
+ * quitting refiner (or the terminal refiner runs in) does not take Claude with
+ * it — and unref'd. Switching worktree afterwards leaves it where it is; `a`
+ * again opens the new worktree's.
+ */
+export function openClaude(app: App): void {
+  const name = basename(app.root)
+  const resume = hasClaudeConversation(app.root)
+  const argv = terminalArgv(app.terminal, app.root, `claude · ${name}`, claudeArgv(name, resume))
+  if (Bun.which(argv[0]!) === null) {
+    app.err = new Error(`terminal not found: ${argv[0]} — set \`terminal\` in config.toml`)
+    return
+  }
+  const cmd = Bun.which('setsid') !== null ? ['setsid', ...argv] : argv
+  try {
+    const proc = Bun.spawn(cmd, { cwd: app.root, stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' })
+    proc.unref()
+  } catch (err) {
+    app.err = err as Error
+  }
 }

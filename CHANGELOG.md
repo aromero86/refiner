@@ -7,6 +7,29 @@ formato de `.refiner/comments.json`.
 
 Como no hay tags todavía, cada versión lista los commits que la componen.
 
+## [Sin publicar]
+
+### Añadido
+
+- **Panel de worktrees (`w`)**: una columna fija a la izquierda del árbol que
+  lista los worktrees del repo; `w` la muestra u oculta, y `←`/`→` llevan el foco
+  a ella. Con el foco ahí, sus teclas actúan sobre el worktree seleccionado, y las
+  que no son suyas siguen siendo las globales. `enter` cambia refiner entero a
+  ese worktree sin salir, con su índice y sus threads. `n` crea uno nuevo junto al repo
+  principal, desde la rama base, y entra en él. Marca cuáles están mergeados en
+  la rama por defecto (merge commit, rebase o squash) y permite borrarlos, uno a
+  uno (`D`) o todos los mergeados y limpios de una vez (`C`), junto con su rama.
+- **Claude por worktree (`a`)**: abre una ventana de terminal nueva en el
+  worktree actual con `claude -n <worktree>`, y con `-c` si ese worktree ya tiene
+  una conversación, para retomarla. Independiente de refiner; la terminal se elige con `$TERMINAL` o
+  `terminal` en `config.toml`.
+
+### Corregido
+
+- **Dentro de un worktree enlazado, stagear o commitear desde fuera no refrescaba
+  la vista.** El watcher vigilaba `<root>/.git`, que ahí es un fichero; ahora le
+  pregunta a git dónde están el `index` y el `HEAD` de ese worktree.
+
 ## [0.2.0] — 2026-09-13
 
 ### Cambiado

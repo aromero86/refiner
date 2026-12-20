@@ -194,6 +194,28 @@ readers a half-written file, i.e. manufactures the unreadable-store case above f
 the process next door. The watcher watches the `.refiner/` directory, not the file,
 partly for that reason; it ignores the `comments.json.<pid>.<n>.tmp` we rename from.
 
+**Worktrees are switched by moving the root, and the staging queue goes first.**
+`w` (`src/worktree-ui.ts`) chdirs to another worktree and `App.enterRoot()`
+reloads everything — so "refiner always runs from the repo root" holds per
+worktree and nothing downstream knows there is more than one. Each worktree has
+its own index and its own `.refiner/comments.json`; that separation is the
+feature, not a limitation. `switchWorktree` is ordered: `stagingIdle()`, store
+`flush()`, chdir, watchers moved, `enterRoot` (whose `clearCaches()` discards the
+old root's loads). Staging jobs run git in the cwd, so a job still queued at the
+chdir would apply the OLD file's patch to the NEW index; `app.switching` makes
+`route()` drop every key until the reload lands. Removal (`D`, `C`) never passes
+`--force` — git's refusal over uncommitted or untracked files is the last guard
+— and it warns about open threads because `.refiner/` is usually ignored, and
+git deletes ignored files without asking. "Merged" (`src/worktrees.ts`
+`mergeState`) covers merge commit, rebase and squash; a tip on the base's
+first-parent line is `empty`, never `merged`, so a fresh worktree handed to an
+agent is never cleaned up. The watcher asks git for the git dir: in a linked
+worktree `<root>/.git` is a FILE. Creation (`n`) puts the new worktree NEXT TO
+the main one, never inside it (the main root's recursive watcher would wake on an
+agent's every edit), and passes `--no-track`: the base is usually `origin/main`,
+and as an upstream it would make `git pull` on the feature pull main into it.
+`test/worktrees.test.ts` pins all of it.
+
 ## Inline threads
 
 There is no thread modal. A thread is a **card** spliced into the diff pane's row
@@ -472,6 +494,17 @@ without a multiplexer nothing can hand a child process a sub-rectangle of the
 terminal. Doing it ourselves would mean a PTY (`Bun.Terminal`, which Bun does
 provide) plus a VT emulator to paint the child's output, plus a prefix key to
 arbitrate keystrokes. That is rebuilding tmux; don't.
+
+`a` (`openClaude`) is the exception to all of the above, on purpose: Claude
+gets a NEW terminal window that is not ours — started under `setsid`, unref'd,
+never awaited, no refresh after — because a conversation must outlive refiner
+and a worktree switch, and a popup or a suspend would tie it to both. `-c`
+continues the newest conversation in the cwd, which per worktree is that
+worktree's — but interactively, with none to continue, it exits with
+"conversation not found" and the window closes (`-p` starts a new one instead,
+which is how this was first tested wrong). So `hasClaudeConversation` decides
+from Claude Code's session dir, read in the fail-soft direction. How a terminal takes a directory differs per terminal;
+`terminalArgv` spells out the known ones and the spawn's `cwd` covers the rest.
 
 In the multiplexer paths the child must NOT inherit our stdio — the renderer still
 owns the terminal, so a tmux error message would be painted straight over the UI.

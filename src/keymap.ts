@@ -23,7 +23,7 @@ export const KEYMAP: readonly KeySection[] = [
   {
     title: 'Panes',
     bindings: [
-      { keys: '← →', what: 'move focus between the file tree and the diff' },
+      { keys: '← →', what: 'move focus between the panes: worktrees (when shown) │ file tree │ diff' },
       { keys: 'b', what: 'auto-hide the tree while the diff has focus' },
       { keys: '[ ]', what: 'narrow / widen the tree' },
     ],
@@ -83,7 +83,15 @@ export const KEYMAP: readonly KeySection[] = [
     title: 'Session',
     bindings: [
       { keys: 'r', what: 'refresh — re-reads git and .refiner/comments.json' },
+      {
+        keys: 'w',
+        what: 'show or hide the worktree panel, left of the tree. With the focus on it: ↑↓ choose, enter switches to one (its own staging and threads), n creates one, D deletes one, C deletes every merged one that is clean',
+      },
       { keys: 'g', what: 'open lazygit' },
+      {
+        keys: 'a',
+        what: 'Claude in a new terminal window, in this worktree and named after it — resumes its last conversation',
+      },
       { keys: 's', what: 'open serie — the commit graph' },
       { keys: 'k', what: 'this help (? works too)' },
       {

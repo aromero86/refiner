@@ -233,7 +233,7 @@ function gruvboxDark(): Theme {
 
     treeGuide: '#665c54', // bg3
     cursorBg: '#3c3836', // bg1 — the classic gruvbox cursorline
-    background: '#282828', // bg0
+    background: '#1c2021', // Omarchy gruvbox-dark-hard background (gruvbox bg0 is #282828)
 
     syntaxHighlight: true,
     syntax: defaultSyntax(),
