@@ -210,7 +210,7 @@ worktree se ven al entrar en él. La cabecera dice dónde estás (`app ⎇ feat-
 el panel lo marca con `●`.
 
 Cada fila se marca con lo que git sabe de ella: `✓` mergeado, `±N` cambios sin
-commitear, `◆N` threads abiertos y `…` mientras git responde. "Merged" se mide contra la rama por defecto del remoto (`origin/HEAD`, o
+commitear y `…` mientras git responde. "Merged" se mide contra la rama por defecto del remoto (`origin/HEAD`, o
 si no `main`/`master`) y reconoce los tres tipos de merge de un PR: merge commit,
 rebase y squash. refiner no hace `fetch` por su cuenta; la cabecera de la lista
 dice cuándo fue el último.

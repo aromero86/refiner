@@ -682,7 +682,8 @@ export class View {
   /**
    * The worktree panel: one row per worktree, `●` where you are, the branch
    * (the directory when detached), and its tags pinned right in a few columns —
-   * the panel is narrow, so each tag is a glyph and a count. Under the list, the
+   * the panel is narrow, so each tag is a glyph and a count. Threads are not
+   * among them: they are counted only to warn before a removal loses them. Under the list, the
    * picker's note, and while the panel has the focus, its keys.
    */
   private buildWorktreePanel(w: number, h: number): StyledText {
@@ -734,9 +735,7 @@ export class View {
     if (r.merge === 'merged') tag('✓', { ...S.add, bold: true })
     if (r.dirty !== null && r.dirty > 0) tag(`±${r.dirty}`, S.del)
     else if (r.dirty !== null && r.dirty < 0) tag('±?', S.del)
-    if (r.threads !== null && r.threads > 0) tag(`◆${r.threads}`, S.marker)
-    else if (r.threads !== null && r.threads < 0) tag('◆?', S.del)
-    if (r.merge === null || r.dirty === null || r.threads === null) tag('…', S.dim)
+    if (r.merge === null || r.dirty === null) tag('…', S.dim)
     return pinRight(left, tags, w, bg ? { bg } : undefined)
   }
 
