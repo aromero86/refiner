@@ -19,7 +19,7 @@ import { BUILTIN_THEMES } from './theme.ts'
 import { openClaude, openEditor, openLazygit, openSerie } from './externals.ts'
 import { toggleFullStage, toggleStaged } from './staging.ts'
 import { handleFinderKey, openFinder } from './finder.ts'
-import { handleWorktreeKey, reloadPicker, toggleWorktreePanel } from './worktree-ui.ts'
+import { handleWorktreeKey, openWorktreeMenu, reloadPicker, stepWorktree, toggleWorktreePanel } from './worktree-ui.ts'
 import {
   handleCardKey,
   handleComposeKey,
@@ -29,14 +29,21 @@ import {
   openOrCreateThread,
 } from './threads-ui.ts'
 
+/**
+ * Into Claude and back out, and the one key refiner takes from it while you
+ * type in it. Ctrl+space is a NUL on the wire; terminals spell it either way.
+ */
+const CLAUDE_KEYS = new Set(['ctrl+ ', 'ctrl+space', 'ctrl+@'])
+
 export function installKeyHandling(app: App, renderer: CliRenderer): void {
   renderer.keyInput.on('keypress', (event: KeyEvent) => {
     const key = keyString(event)
     if (key === '') return
-    // ctrl+c always quits, from any modal or pane.
-    if (key === 'ctrl+c') {
+    // ctrl+c quits from any modal or pane — except Claude's, where it is
+    // Claude's own interrupt.
+    if (key === 'ctrl+c' && app.focus !== Focus.Claude) {
       event.preventDefault()
-      shutdown(renderer)
+      shutdown(app, renderer)
       return
     }
     // Everything below must decide synchronously: preventDefault() only counts
@@ -55,7 +62,9 @@ export function installKeyHandling(app: App, renderer: CliRenderer): void {
   })
 }
 
-function shutdown(renderer: CliRenderer): void {
+function shutdown(app: App, renderer: CliRenderer): void {
+  // The Claude sessions are refiner's children over a PTY: they go with it.
+  app.claude.killAll()
   renderer.destroy()
   process.exit(0)
 }
@@ -72,6 +81,9 @@ export function route(app: App, renderer: CliRenderer, key: string): boolean {
   // Overlays get first refusal, outermost first, so their keys never leak into
   // whatever is behind them.
   if (app.confirm) return handleConfirmKey(app, key)
+  // In Claude every key is Claude's but the way out and the worktree steps.
+  // Not claiming a key is what lets it reach the focused terminal.
+  if (app.focus === Focus.Claude) return handleClaudeKey(app, key)
   // Naming a new worktree is the panel's one modal moment: the field owns the
   // keyboard until enter or esc.
   if (app.worktreePicker?.naming) return handleWorktreeKey(app, key)
@@ -87,9 +99,8 @@ export function route(app: App, renderer: CliRenderer, key: string): boolean {
   // globally, and on a thread the thread is what you mean; what the card does
   // not claim (arrows, paging, `h`, `tab`…) falls through to the pane as usual.
   if (app.focus === Focus.Content && app.threadAtCursor() && handleCardKey(app, key)) return true
-  // The worktree panel speaks first while it has the focus, the same as a card:
-  // `n` and `C` mean something globally, and there they mean the worktree.
-  if (app.focus === Focus.Worktrees && handleWorktreeKey(app, key)) return true
+  // `W`'s menu over the worktree panel: modal, like the theme picker.
+  if (app.focus === Focus.Worktrees) return handleWorktreeKey(app, key)
   if (handleGlobalKey(app, renderer, key)) return true
   switch (app.focus) {
     case Focus.Tree:
@@ -99,6 +110,41 @@ export function route(app: App, renderer: CliRenderer, key: string): boolean {
     default:
       return false
   }
+}
+
+function handleClaudeKey(app: App, key: string): boolean {
+  if (CLAUDE_KEYS.has(key)) {
+    leaveClaude(app)
+    return true
+  }
+  if (key === 'ctrl+up' || key === 'ctrl+down') {
+    void stepWorktree(app, key === 'ctrl+up' ? -1 : 1)
+    return true
+  }
+  return false
+}
+
+/**
+ * `ctrl+space` from the files: this worktree's Claude, started if needed, with
+ * the keyboard. The same key inside brings the files back, the focus where it
+ * was.
+ */
+function enterClaude(app: App): void {
+  app.claudeReturn = app.focus === Focus.Content ? Focus.Content : Focus.Tree
+  app.claude.start(app.root)
+  app.claude.seen(app.root)
+  app.withStableCursor(() => {
+    app.claudeView = true
+    app.focus = Focus.Claude
+  })
+}
+
+function leaveClaude(app: App): void {
+  app.withStableCursor(() => {
+    app.claudeView = false
+    app.focus = app.claudeReturn ?? Focus.Tree
+  })
+  app.claudeReturn = null
 }
 
 /**
@@ -111,11 +157,15 @@ function handleGlobalKey(app: App, renderer: CliRenderer, key: string): boolean 
     case 'esc':
       // Both are one keystroke away from anything else you might be doing, so
       // they ask first. ⌃c stays immediate as the deliberate escape hatch.
-      app.confirm = {
-        title: 'Quit refiner?',
-        yes: 'quit',
-        no: 'stay',
-        onYes: () => shutdown(renderer),
+      {
+        const n = app.claude.count()
+        app.confirm = {
+          title: 'Quit refiner?',
+          warning: n > 0 ? `${n} Claude ${n === 1 ? 'session' : 'sessions'} will close` : undefined,
+          yes: 'quit',
+          no: 'stay',
+          onYes: () => shutdown(app, renderer),
+        }
       }
       return true
     case 'r':
@@ -162,9 +212,21 @@ function handleGlobalKey(app: App, renderer: CliRenderer, key: string): boolean 
     case 'w':
       toggleWorktreePanel(app)
       return true
+    case 'W':
+      openWorktreeMenu(app)
+      return true
+    case 'ctrl+ ':
+    case 'ctrl+space':
+    case 'ctrl+@':
+      enterClaude(app)
+      return true
+    case 'ctrl+up':
+    case 'ctrl+down':
+      void stepWorktree(app, key === 'ctrl+up' ? -1 : 1)
+      return true
     case 'a':
       // A new terminal window with Claude in this worktree. Not a popup: it
-      // outlives refiner and a worktree switch, and nothing here waits for it.
+      // outlives refiner, and nothing here waits for it.
       openClaude(app)
       return true
     case 't':
@@ -195,17 +257,15 @@ function handleGlobalKey(app: App, renderer: CliRenderer, key: string): boolean 
       })
       app.persistState()
       return true
-    // The panes in a row: worktrees (when on screen) │ tree │ diff.
+    // The panes in a row: tree │ diff.
     case 'left':
       app.withStableCursor(() => {
         if (app.focus === Focus.Content) app.focus = Focus.Tree
-        else if (app.focus === Focus.Tree && app.worktreePanel) app.focus = Focus.Worktrees
       })
       return true
     case 'right':
       app.withStableCursor(() => {
-        if (app.focus === Focus.Worktrees) app.focus = Focus.Tree
-        else if (app.focus === Focus.Tree && app.selectedPath !== '') app.focus = Focus.Content
+        if (app.focus === Focus.Tree && app.selectedPath !== '') app.focus = Focus.Content
       })
       return true
     default:

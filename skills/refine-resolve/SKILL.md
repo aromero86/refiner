@@ -1,6 +1,6 @@
 ---
 name: refine-resolve
-description: Read open review threads from .refiner/comments.json (code) and .refiner/web-comments.json (UI elements, from refiner web), apply the requested changes, and reply in-thread (never resolves or deletes)
+description: Read open review threads from .refiner/comments.json (code) and .refiner/web-comments.json (UI elements, from refiner web), apply the requested changes, and reply in-thread (never resolves or deletes). Marks the threads it takes as being answered, and only answers the ones whose last word is the human's
 user-invocable: true
 ---
 
@@ -69,7 +69,7 @@ You add a reply by **appending** a comment to that thread's `comments` array:
 - `id` — unique. Use `c-` + 8 hex: `python3 -c "import secrets; print(secrets.token_hex(4))"`.
 - `createdAt` — ISO-8601 UTC (current time).
 - Leave `status`, `range`, `file`, the human's comments, and any `anchor` field
-  untouched. Append only. (`anchor` is the content snapshot both the TUI and the
+  untouched. The one field you set and clear is `answering` (Step 1b, Step 3). Append only. (`anchor` is the content snapshot both the TUI and the
   VSCode extension use to keep a thread attached as code moves — after you apply a
   fix, the client the human opens next relocates the thread onto the edited code
   and rewrites `range` itself. Dropping or editing the anchor degrades that
@@ -183,8 +183,18 @@ Parse both files. For each thread, decide whether to act:
 | Last comment is a `[question]` you'd need the human to answer | **Skip and note** in the final summary. |
 | Last comment has `role: "user"` with an actionable request | **Process** |
 | Body starts with `[nit]` | **Process** — minor but actionable |
+| Has an `answering` field (and no `thread-id` argument) | **Skip** — another agent is answering it right now. |
 
-A `thread-id` argument overrides the loop — process only that thread (after the check).
+A `thread-id` argument overrides the loop — process only that thread (after the
+check), **even if it has `answering`**: that mark is usually refiner's own, set when
+the human pressed `R` to send you this thread.
+
+### Step 1b — Mark the threads you are taking
+
+Before you start working, set `"answering": "<ISO-8601 UTC now>"` on **every**
+thread you are about to process, in one edit of each file. The human sees them as
+being answered in refiner, and another agent running this skill skips them. Change
+nothing else in those threads.
 
 ### Step 2 — For each actionable thread, plan and apply the change
 
@@ -210,7 +220,7 @@ A `thread-id` argument overrides the loop — process only that thread (after th
 
 Edit the file the thread came from (`.refiner/comments.json` or
 `.refiner/web-comments.json`) to append an `{ "role": "assistant", ... }` comment to
-the thread you acted on. Do it in place — preserve every other thread and every
+the thread you acted on, and in the same edit **remove its `answering` field**. Do it in place — preserve every other thread and every
 existing comment. The reply `body` should:
 - State **what changed** (file + the gist).
 - State **why it addresses the thread** (one sentence).

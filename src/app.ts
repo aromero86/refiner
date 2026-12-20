@@ -50,6 +50,7 @@ import {
 } from './git.ts'
 import { build as buildTree, flatten, type FlatNode, type Node } from './tree.ts'
 import { Store, type StoredThread } from './comments.ts'
+import { loadReadMarks, saveReadMarks } from './read-marks.ts'
 import { relocateThreads, type Drift } from './relocate.ts'
 import type { MergeState, Worktree } from './worktrees.ts'
 import { highlightDiff, NO_HIGHLIGHTS, type DiffHighlights } from './syntax.ts'
@@ -74,12 +75,71 @@ import { buildLayout, type DisplayRow, type Layout } from './rows.ts'
 export enum Focus {
   Tree,
   Content,
-  /** The worktree panel (`w`), left of the tree. Only while it is on screen. */
+  /** `W`'s worktree menu: choose one, create, delete, clean. Modal. */
   Worktrees,
+  /**
+   * The current worktree's Claude, with the keyboard: every key is Claude's but
+   * `ctrl+space` (back to the files) and `ctrl+↑↓` (the next worktree).
+   */
+  Claude,
+}
+
+/**
+ * The embedded Claude sessions, one per worktree, kept alive across worktree
+ * switches. The view owns them (they are renderables over a PTY); the app only
+ * asks. `NO_CLAUDE` stands in where there is no view: the tests.
+ */
+/** What a session is doing, from its hooks: `done` lasts until you look at it. */
+export type ClaudeState = 'idle' | 'working' | 'needs' | 'done'
+
+export interface ClaudeHost {
+  /** Starts Claude in `root`; nothing when one already runs there. */
+  start(root: string): void
+  has(root: string): boolean
+  state(root: string): ClaudeState | null
+  /** You are looking at `root`'s Claude: its `done` has been seen. */
+  seen(root: string): void
+  /**
+   * Types `text` into `root`'s Claude and submits it, starting it if needed.
+   * A Claude still starting up gets it once it is ready; a busy one queues it.
+   */
+  ask(root: string, text: string): void
+  count(): number
+  killAll(): void
+}
+
+const NO_CLAUDE: ClaudeHost = {
+  start: () => {},
+  has: () => false,
+  state: () => null,
+  seen: () => {},
+  ask: () => {},
+  count: () => 0,
+  killAll: () => {},
+}
+
+/**
+ * Where a thread stands, from the reader's side. `pending`: your word is last
+ * and nobody has taken it. `answering`: an agent took it (`answering` on the
+ * thread) and has not replied yet. `unread`: an agent replied and you have not
+ * looked at the card since. `replied`: you have, the next word is yours.
+ */
+export type ThreadState = 'pending' | 'answering' | 'unread' | 'replied' | 'resolved'
+
+/** What a worktree's file browser was showing when you left it. */
+interface BrowserView {
+  selectedPath: string
+  cursor: number
+  contentCursor: number
+  contentScroll: number
+  focus: Focus.Tree | Focus.Content
+  collapsed: Record<FileMode, Set<string>>
+  allModeCollapsed: boolean
+  expandedThreads: Set<string>
 }
 
 /** Columns of the worktree panel, padding included. Fixed: it lists names, not paths. */
-export const WORKTREE_PANEL_W = 28
+export const WORKTREE_PANEL_W = 36
 
 /**
  * What the file tree lists.
@@ -372,6 +432,53 @@ export class App {
    */
   private allModeCollapsed = false
 
+  /** Worktrees whose Claude stopped while you were elsewhere: their marks are stale. */
+  staleAnswering = new Set<string>()
+
+  private readMarks = new Map<string, string>()
+  private readMarksRoot = ''
+
+  private marks(): Map<string, string> {
+    if (this.readMarksRoot !== this.root) {
+      this.readMarks = loadReadMarks(this.root)
+      this.readMarksRoot = this.root
+    }
+    return this.readMarks
+  }
+
+  threadState(t: StoredThread): ThreadState {
+    if (t.status === 'resolved') return 'resolved'
+    const last = t.comments[t.comments.length - 1]
+    if (last?.role === 'assistant') return this.marks().get(t.id) === last.id ? 'replied' : 'unread'
+    return t.answering ? 'answering' : 'pending'
+  }
+
+  /** The card under the cursor is on screen with the focus on it: its reply has been seen. */
+  markThreadSeen(): void {
+    if (this.focus !== Focus.Content) return
+    const t = this.threadAtCursor()
+    if (!t || this.threadState(t) !== 'unread') return
+    this.marks().set(t.id, t.comments[t.comments.length - 1]!.id)
+    saveReadMarks(this.root, this.readMarks)
+    this.threadsEpoch++
+  }
+
+  /** The file browser of each worktree left behind, for `enterRoot` to bring back. */
+  private rootViews = new Map<string, BrowserView>()
+
+  private browserView(): BrowserView {
+    return {
+      selectedPath: this.selectedPath,
+      cursor: this.cursor,
+      contentCursor: this.contentCursor,
+      contentScroll: this.contentScroll,
+      focus: this.focus === Focus.Content ? Focus.Content : Focus.Tree,
+      collapsed: this.collapsedByMode,
+      allModeCollapsed: this.allModeCollapsed,
+      expandedThreads: this.expandedThreads,
+    }
+  }
+
   // Content state.
   selectedPath = ''
   focus: Focus = Focus.Tree
@@ -569,6 +676,27 @@ export class App {
   terminal: string[] = defaultConfig().terminal
 
   inputs: TextInputs = NO_INPUTS
+  claude: ClaudeHost = NO_CLAUDE
+  /**
+   * The worktrees whose right shows Claude instead of the tree and the diff.
+   * Per worktree: flipping one to Claude leaves the others on their files.
+   */
+  claudeViewRoots = new Set<string>()
+
+  /** The pane `ctrl+space` came from into Claude, and gives the focus back to. */
+  claudeReturn: Focus.Tree | Focus.Content | null = null
+  /** `W`'s menu is open; the focus it gives back on `esc`. */
+  worktreeMenu: { back: Focus } | null = null
+
+  /** The current worktree shows Claude. `ctrl+space` flips it. */
+  get claudeView(): boolean {
+    return this.claudeViewRoots.has(this.root)
+  }
+
+  set claudeView(on: boolean) {
+    if (on) this.claudeViewRoots.add(this.root)
+    else this.claudeViewRoots.delete(this.root)
+  }
   /** Set by the view; invoked after any state mutation. */
   render: () => void = () => {}
 
@@ -1041,19 +1169,26 @@ export class App {
    */
   async enterRoot(root: string): Promise<void> {
     this.clearCaches()
+    if (this.root !== '') this.rootViews.set(this.root, this.browserView())
+    const view = this.rootViews.get(root)
     this.root = root
-    this.selectedPath = ''
-    this.cursor = 0
-    this.contentCursor = 0
-    this.contentScroll = 0
+    // Each worktree comes back the way it was left: the file, the cursor, the
+    // folders, the diff's scroll. `loadFiles` keeps a selection that still
+    // exists and clears one that does not.
+    this.selectedPath = view?.selectedPath ?? ''
+    this.cursor = view?.cursor ?? 0
+    this.contentCursor = view?.contentCursor ?? 0
+    this.contentScroll = view?.contentScroll ?? 0
     this.selectionAnchor = -1
-    this.focus = Focus.Tree
+    if (this.focus === Focus.Content || this.focus === Focus.Tree) this.focus = view?.focus ?? Focus.Tree
     this.pendingNavLine = 0
     this.pendingJumpThread = ''
-    this.collapsedByMode[FileMode.Changes].clear()
-    this.collapsedByMode[FileMode.All].clear()
-    this.allModeCollapsed = false
-    this.expandedThreads.clear()
+    this.collapsedByMode = {
+      [FileMode.Changes]: new Set(view?.collapsed[FileMode.Changes]),
+      [FileMode.All]: new Set(view?.collapsed[FileMode.All]),
+    }
+    this.allModeCollapsed = view?.allModeCollapsed ?? false
+    this.expandedThreads = new Set(view?.expandedThreads)
     this.drift.clear()
     this.driftStore = null
     this.files = []
@@ -1558,7 +1693,7 @@ export class App {
 
   /** True when the tree pane is currently zero-width. */
   treeHidden(): boolean {
-    return this.treeAutoHide && this.focus !== Focus.Tree
+    return this.claudeView || (this.treeAutoHide && this.focus !== Focus.Tree)
   }
 
   treePanelWidth(): number {

@@ -10,7 +10,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { existsSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { App, Focus } from '../src/app.ts'
+import { App, Focus, type ClaudeHost } from '../src/app.ts'
 import { Store } from '../src/comments.ts'
 import { LineKind } from '../src/diff.ts'
 import { Mode, type Source } from '../src/git.ts'
@@ -503,101 +503,210 @@ async function panelApp(): Promise<App> {
   return app
 }
 
-test('w shows the panel with the focus in it, and w again hides it and hands the focus back', async () => {
-  const saved = process.env['XDG_CONFIG_HOME']
-  try {
-    const app = await panelApp()
-    const before = app.diffPanelWidth()
-    route(app, renderer, 'w')
-    expect(app.worktreePanel).toBe(true)
-    expect(app.focus).toBe(Focus.Worktrees)
-    expect(app.worktreePicker).not.toBeNull()
-    // The panel takes its columns, and the rule beside it, from the diff.
-    expect(app.diffPanelWidth()).toBe(before - app.worktreePanelWidth() - 1)
-
-    route(app, renderer, 'w')
-    expect(app.worktreePanel).toBe(false)
-    expect(app.focus).toBe(Focus.Tree)
-    expect(app.worktreePicker).toBeNull()
-    expect(app.diffPanelWidth()).toBe(before)
-  } finally {
-    if (saved === undefined) delete process.env['XDG_CONFIG_HOME']
-    else process.env['XDG_CONFIG_HOME'] = saved
+function withConfigHome(body: () => Promise<void>): () => Promise<void> {
+  return async () => {
+    const saved = process.env['XDG_CONFIG_HOME']
+    try {
+      await body()
+    } finally {
+      if (saved === undefined) delete process.env['XDG_CONFIG_HOME']
+      else process.env['XDG_CONFIG_HOME'] = saved
+    }
   }
-})
+}
 
-test('← and → walk worktrees │ tree │ diff, and skip the panel while it is hidden', async () => {
-  const saved = process.env['XDG_CONFIG_HOME']
-  try {
-    const app = await panelApp()
-    app.selectedPath = 'a.txt'
-    route(app, renderer, 'left')
-    expect(app.focus).toBe(Focus.Tree)
+test('w shows the panel and hides it, never taking the focus', withConfigHome(async () => {
+  const app = await panelApp()
+  const before = app.diffPanelWidth()
+  route(app, renderer, 'w')
+  expect(app.worktreePanel).toBe(true)
+  expect(app.focus).toBe(Focus.Tree)
+  expect(app.worktreePicker).not.toBeNull()
+  // The panel takes its columns, and the rule beside it, from the diff.
+  expect(app.diffPanelWidth()).toBe(before - app.worktreePanelWidth() - 1)
 
-    route(app, renderer, 'w')
-    route(app, renderer, 'right')
-    expect(app.focus).toBe(Focus.Tree)
-    route(app, renderer, 'right')
-    expect(app.focus).toBe(Focus.Content)
-    route(app, renderer, 'left')
-    route(app, renderer, 'left')
-    expect(app.focus).toBe(Focus.Worktrees)
-    route(app, renderer, 'left')
-    expect(app.focus).toBe(Focus.Worktrees)
-  } finally {
-    if (saved === undefined) delete process.env['XDG_CONFIG_HOME']
-    else process.env['XDG_CONFIG_HOME'] = saved
+  route(app, renderer, 'w')
+  expect(app.worktreePanel).toBe(false)
+  expect(app.worktreePicker).toBeNull()
+  expect(app.diffPanelWidth()).toBe(before)
+}))
+
+test('← and → walk tree │ diff only: the panel is never a stop', withConfigHome(async () => {
+  const app = await panelApp()
+  app.selectedPath = 'a.txt'
+  route(app, renderer, 'w')
+  route(app, renderer, 'left')
+  expect(app.focus).toBe(Focus.Tree)
+  route(app, renderer, 'right')
+  expect(app.focus).toBe(Focus.Content)
+  route(app, renderer, 'left')
+  route(app, renderer, 'left')
+  expect(app.focus).toBe(Focus.Tree)
+}))
+
+test('W opens the worktree menu: modal, and esc hands the focus back', withConfigHome(async () => {
+  await addWorktree('feat')
+  const app = await panelApp()
+  route(app, renderer, 'w')
+  await until(() => !!app.worktreePicker && !app.worktreePicker.loading)
+  route(app, renderer, 'W')
+  expect(app.focus).toBe(Focus.Worktrees)
+
+  // ↓ moves the menu's cursor, not the tree's.
+  route(app, renderer, 'down')
+  expect(app.worktreePicker!.cursor).toBe(1)
+  // n names a worktree here; globally it is "next thread".
+  route(app, renderer, 'n')
+  expect(app.worktreePicker!.naming).toBe(true)
+  route(app, renderer, 'esc')
+  expect(app.worktreePicker!.naming).toBe(false)
+  // Nothing behind it hears a key.
+  expect(route(app, renderer, 't')).toBe(true)
+  expect(app.themePicker).toBeNull()
+
+  route(app, renderer, 'esc')
+  expect(app.focus).toBe(Focus.Tree)
+  expect(app.worktreePanel).toBe(true)
+}))
+
+test('W works with the panel hidden: the list is loaded for the menu alone', withConfigHome(async () => {
+  const app = await panelApp()
+  route(app, renderer, 'W')
+  expect(app.worktreePanel).toBe(false)
+  expect(app.worktreePicker).not.toBeNull()
+  expect(app.focus).toBe(Focus.Worktrees)
+  route(app, renderer, 'esc')
+  expect(app.worktreePanel).toBe(false)
+  expect(app.worktreePicker).toBeNull()
+}))
+
+test('each worktree keeps its file browser: the file, the focus, the folders', withConfigHome(async () => {
+  const wt = await addWorktree('feat')
+  await Bun.write(join(dir, 'deep/x.txt'), 'x\n')
+  await Bun.write(join(wt, 'y.txt'), 'y\n')
+  const app = await panelApp()
+  await app.loadFiles()
+  app.selectedPath = 'deep/x.txt'
+  app.focus = Focus.Content
+  app.collapsed.add('deep')
+
+  await switchWorktree(app, wt)
+  expect(app.selectedPath).toBe('')
+  expect(app.focus as Focus).toBe(Focus.Tree)
+  expect(app.collapsed.has('deep')).toBe(false)
+
+  await switchWorktree(app, dir)
+  expect(app.selectedPath).toBe('deep/x.txt')
+  expect(app.focus).toBe(Focus.Content)
+  expect(app.collapsed.has('deep')).toBe(true)
+}))
+
+test('enter in the menu switches the app and closes the menu, with ● on the new root', withConfigHome(async () => {
+  const wt = await addWorktree('feat')
+  const app = await panelApp()
+  route(app, renderer, 'w')
+  await until(() => !!app.worktreePicker && !app.worktreePicker.loading)
+  route(app, renderer, 'W')
+  cursorOn(app, wt)
+  route(app, renderer, 'enter')
+  expect(app.focus).toBe(Focus.Tree)
+  await until(() => app.root === wt && !app.switching && !app.worktreePicker!.loading)
+
+  expect(app.worktreePanel).toBe(true)
+  const p = app.worktreePicker!
+  expect(p.rows[p.cursor]!.wt.path).toBe(wt)
+}))
+
+test('ctrl+↑↓ steps through the worktrees, wrapping, without the panel', withConfigHome(async () => {
+  const wt = await addWorktree('feat')
+  const app = await panelApp()
+  route(app, renderer, 'ctrl+down')
+  await until(() => app.root === wt && !app.switching)
+  route(app, renderer, 'ctrl+down')
+  await until(() => app.root === dir && !app.switching)
+  route(app, renderer, 'ctrl+up')
+  await until(() => app.root === wt && !app.switching)
+}))
+
+// ------------------------------------------------------------------ claude
+
+/** A ClaudeHost that only remembers where it was started. */
+function fakeClaude(): ClaudeHost & { roots: Set<string> } {
+  const roots = new Set<string>()
+  return {
+    roots,
+    start: (root) => void roots.add(root),
+    has: (root) => roots.has(root),
+    state: (root) => (roots.has(root) ? 'idle' : null),
+    seen: () => {},
+    ask: (root) => void roots.add(root),
+    count: () => roots.size,
+    killAll: () => roots.clear(),
   }
-})
+}
 
-test('the panel claims its own keys only while it has the focus', async () => {
-  const saved = process.env['XDG_CONFIG_HOME']
-  try {
-    await addWorktree('feat')
-    const app = await panelApp()
-    route(app, renderer, 'w')
-    await until(() => !!app.worktreePicker && !app.worktreePicker.loading)
-    expect(app.worktreePicker!.rows).toHaveLength(2)
+test('ctrl+space starts Claude and gives it every key but ctrl+space, which brings the files back', withConfigHome(async () => {
+  const app = await panelApp()
+  const claude = fakeClaude()
+  app.claude = claude
+  app.selectedPath = 'a.txt'
+  route(app, renderer, 'right')
+  expect(route(app, renderer, 'ctrl+ ')).toBe(true)
+  expect(claude.roots.has(dir)).toBe(true)
+  expect(app.claudeView).toBe(true)
+  expect(app.focus).toBe(Focus.Claude)
+  // The tree goes with the diff: Claude takes the whole right.
+  expect(app.treeHidden()).toBe(true)
 
-    // ↓ moves the panel's cursor, not the tree's.
-    route(app, renderer, 'down')
-    expect(app.worktreePicker!.cursor).toBe(1)
-    // n names a worktree here; globally it is "next thread".
-    route(app, renderer, 'n')
-    expect(app.worktreePicker!.naming).toBe(true)
-    route(app, renderer, 'esc')
-    expect(app.worktreePicker!.naming).toBe(false)
-    // Not a panel key: the global one still answers (q asks to quit).
-    route(app, renderer, 'q')
-    expect(app.confirm?.title).toBe('Quit refiner?')
-    app.confirm = null
-
-    // With the focus on the tree, ↓ is the tree's again.
-    route(app, renderer, 'right')
-    route(app, renderer, 'down')
-    expect(app.worktreePicker!.cursor).toBe(1)
-  } finally {
-    if (saved === undefined) delete process.env['XDG_CONFIG_HOME']
-    else process.env['XDG_CONFIG_HOME'] = saved
+  // Unclaimed keys are what reach the terminal: q, w, ←, ctrl+c among them.
+  for (const k of ['q', 'w', 'W', 'left', 'tab', 'enter', 'n', 'esc', 'ctrl+c']) {
+    expect(route(app, renderer, k)).toBe(false)
   }
-})
+  expect(app.confirm).toBeNull()
 
-test('enter in the panel switches the app and keeps the panel, with ● on the new root', async () => {
-  const saved = process.env['XDG_CONFIG_HOME']
-  try {
-    const wt = await addWorktree('feat')
-    const app = await panelApp()
-    route(app, renderer, 'w')
-    await until(() => !!app.worktreePicker && !app.worktreePicker.loading)
-    cursorOn(app, wt)
-    route(app, renderer, 'enter')
-    await until(() => app.root === wt && !app.switching && !app.worktreePicker!.loading)
+  expect(route(app, renderer, 'ctrl+ ')).toBe(true)
+  expect(app.claudeView).toBe(false)
+  // Back where it was: the diff.
+  expect(app.focus).toBe(Focus.Content)
+  // The session keeps running.
+  expect(claude.roots.has(dir)).toBe(true)
+}))
 
-    expect(app.worktreePanel).toBe(true)
-    const p = app.worktreePicker!
-    expect(p.rows[p.cursor]!.wt.path).toBe(wt)
-  } finally {
-    if (saved === undefined) delete process.env['XDG_CONFIG_HOME']
-    else process.env['XDG_CONFIG_HOME'] = saved
-  }
-})
+test('each worktree opens the way it was left: in its Claude, or in its files', withConfigHome(async () => {
+  const wt = await addWorktree('feat')
+  const app = await panelApp()
+  const claude = fakeClaude()
+  app.claude = claude
+  route(app, renderer, 'ctrl+ ')
+
+  // ctrl+↓ is claimed inside Claude: the next worktree, which is on its files.
+  expect(route(app, renderer, 'ctrl+down')).toBe(true)
+  await until(() => app.root === wt && !app.switching)
+  expect(app.claudeView).toBe(false)
+  expect(app.focus).toBe(Focus.Tree)
+  expect(app.treeHidden()).toBe(false)
+
+  route(app, renderer, 'ctrl+up')
+  await until(() => app.root === dir && !app.switching)
+  expect(app.claudeView).toBe(true)
+  expect(app.focus).toBe(Focus.Claude)
+}))
+
+test('a opens Claude in a terminal window, not in refiner', withConfigHome(async () => {
+  const app = await panelApp()
+  const claude = fakeClaude()
+  app.claude = claude
+  app.terminal = ['no-such-terminal-refiner-test']
+  route(app, renderer, 'a')
+  expect(claude.roots.size).toBe(0)
+  expect(app.claudeView).toBe(false)
+}))
+
+test('quitting warns when Claude sessions would close', withConfigHome(async () => {
+  const app = await panelApp()
+  const claude = fakeClaude()
+  claude.start(dir)
+  app.claude = claude
+  route(app, renderer, 'q')
+  expect(app.confirm?.warning).toBe('1 Claude session will close')
+}))

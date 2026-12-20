@@ -1,8 +1,9 @@
 /**
  * The worktree panel (`w`): a fixed column left of the tree listing the repo's
- * worktrees. With the focus on it (`←` from the tree) its keys act on the row
- * under the cursor: switch the whole app to it, create one, clear out the ones
- * whose work has landed. Every other key falls through to the global ones.
+ * worktrees. It never takes the focus: `ctrl+↑↓` moves to the next worktree from
+ * anywhere, Claude included. `W` opens the worktree menu, a modal whose keys act
+ * on the row under its cursor: switch the whole app to it, create one, clear out
+ * the ones whose work has landed.
  *
  * Switching is a chdir plus a full reload, because "refiner always runs from the
  * repo root" (CLAUDE.md) holds per worktree: each has its own root, its own
@@ -36,6 +37,7 @@ import {
   worktreePathFor,
 } from './worktrees.ts'
 import { existsSync } from 'node:fs'
+import { clearStaleAnswering } from './threads-ui.ts'
 
 let pickerGen = 0
 
@@ -59,24 +61,59 @@ export async function describeRoot(app: App): Promise<void> {
 }
 
 /**
- * toggleWorktreePanel is `w`: show the panel and put the focus in it, or hide
- * it. Hiding with the focus inside hands it back to the tree. The list is
- * loaded when the panel appears and dropped when it goes, so nothing keeps
- * asking git about worktrees nobody is looking at.
+ * toggleWorktreePanel is `w`: show the panel or hide it. The list is loaded
+ * when the panel appears and dropped when it goes, so nothing keeps asking git
+ * about worktrees nobody is looking at.
  */
 export function toggleWorktreePanel(app: App): void {
   app.withStableCursor(() => {
     if (app.worktreePanel) {
       app.worktreePanel = false
       app.worktreePicker = null
-      if (app.focus === Focus.Worktrees) app.focus = Focus.Tree
     } else {
       app.worktreePanel = true
-      app.focus = Focus.Worktrees
       openWorktreePicker(app)
     }
   })
   app.persistState()
+}
+
+/**
+ * openWorktreeMenu is `W`: a modal over everything with the worktrees, a cursor
+ * and the keys that act on the one under it. The list is the panel's when it is
+ * on screen, loaded for the menu alone when it is not.
+ */
+export function openWorktreeMenu(app: App): void {
+  app.worktreeMenu = { back: app.focus }
+  if (!app.worktreePicker) openWorktreePicker(app)
+  else app.worktreePicker.note = ''
+  app.focus = Focus.Worktrees
+}
+
+function closeWorktreeMenu(app: App): void {
+  const back = app.worktreeMenu?.back ?? Focus.Tree
+  app.worktreeMenu = null
+  app.focus = back
+  if (!app.worktreePanel) app.worktreePicker = null
+}
+
+/**
+ * stepWorktree is `ctrl+↑↓`: to the worktree before or after this one, in
+ * `git worktree list` order, wrapping. Works without the panel on screen.
+ */
+export async function stepWorktree(app: App, dir: -1 | 1): Promise<void> {
+  if (app.switching) return
+  let list
+  try {
+    list = (await listWorktrees()).filter((wt) => !wt.bare && !wt.prunable)
+  } catch (err) {
+    app.err = err as Error
+    app.render()
+    return
+  }
+  const at = list.findIndex((wt) => wt.path === app.root)
+  const next = list[(at + dir + list.length) % list.length]
+  if (next && next.path !== app.root) await switchWorktree(app, next.path)
 }
 
 export function openWorktreePicker(app: App): void {
@@ -187,6 +224,16 @@ export function handleWorktreeKey(app: App, key: string): boolean {
   }
   const n = p.rows.length
   switch (key) {
+    case 'esc':
+    case 'W':
+    case 'q':
+      closeWorktreeMenu(app)
+      return true
+    case 'ctrl+up':
+    case 'ctrl+down':
+      closeWorktreeMenu(app)
+      void stepWorktree(app, key === 'ctrl+up' ? -1 : 1)
+      return true
     case 'up':
       if (n > 0) p.cursor = (p.cursor - 1 + n) % n
       return true
@@ -201,6 +248,7 @@ export function handleWorktreeKey(app: App, key: string): boolean {
         p.note = 'its directory is gone — D prunes the entry'
         return true
       }
+      closeWorktreeMenu(app)
       if (row.wt.path !== app.root) void switchWorktree(app, row.wt.path)
       return true
     }
@@ -217,8 +265,8 @@ export function handleWorktreeKey(app: App, key: string): boolean {
       if (!p.busy) askCleanup(app)
       return true
     default:
-      // Not a panel key: the global ones (`←→`, `w`, `q`, `r`…) still apply.
-      return false
+      // Modal: nothing behind the menu hears a key while it is open.
+      return true
   }
 }
 
@@ -251,6 +299,16 @@ export async function switchWorktree(app: App, path: string): Promise<void> {
       } catch {
         // Not watchable: `r` still refreshes on demand.
       }
+    }
+    if (app.staleAnswering.delete(path) && app.claude.state(path) !== 'working') clearStaleAnswering(app)
+    // Each worktree opens the way it was left: in its Claude, or in its files.
+    app.claudeReturn = null
+    if (app.claudeView) {
+      app.claude.start(path)
+      app.claude.seen(path)
+      app.focus = Focus.Claude
+    } else if (app.focus === Focus.Claude) {
+      app.focus = Focus.Tree
     }
     // The panel re-reads the list from the new root: the `●` moves, and the
     // tags were measured against a cwd that is no longer ours.
@@ -314,6 +372,7 @@ async function createWorktree(app: App): Promise<void> {
   p.busy = false
   p.naming = false
   p.note = ''
+  closeWorktreeMenu(app)
   await switchWorktree(app, preview.path)
 }
 

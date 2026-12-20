@@ -23,7 +23,7 @@ export const KEYMAP: readonly KeySection[] = [
   {
     title: 'Panes',
     bindings: [
-      { keys: '← →', what: 'move focus between the panes: worktrees (when shown) │ file tree │ diff' },
+      { keys: '← →', what: 'move focus between the panes: file tree │ diff' },
       { keys: 'b', what: 'auto-hide the tree while the diff has focus' },
       { keys: '[ ]', what: 'narrow / widen the tree' },
     ],
@@ -69,11 +69,15 @@ export const KEYMAP: readonly KeySection[] = [
       { keys: 'e', what: 'on a card: edit your last comment in the thread' },
       { keys: 'x', what: 'on a card: resolve the thread, or reopen it — resolved folds to one muted row' },
       { keys: 'D', what: 'on a card: delete the whole thread (asks first)' },
+      {
+        keys: 'R',
+        what: 'on a card or in the list: this worktree\'s Claude answers the thread in place (/refine-resolve <id>), starting it if needed — it reads "Claude answering…" until the reply, then "new reply" until you look at it',
+      },
       { keys: 'z', what: 'expand every card in the file, or collapse them all' },
       { keys: 'n / N', what: 'next / previous thread, across files in tree order' },
       {
         keys: 'c',
-        what: 'list every thread, grouped by file — enter jumps to it, x resolves or reopens it, o hides the resolved ones',
+        what: 'list every thread, grouped by file — enter jumps to it, x resolves or reopens it, D deletes it (asks first), R sends it to Claude, o hides the resolved ones',
       },
       { keys: 'alt+enter', what: 'save what you wrote (alt+s and ⌃s work too)' },
       { keys: 'esc', what: 'cancel writing' },
@@ -83,11 +87,17 @@ export const KEYMAP: readonly KeySection[] = [
     title: 'Session',
     bindings: [
       { keys: 'r', what: 'refresh — re-reads git and .refiner/comments.json' },
+      { keys: 'w', what: 'show or hide the worktree panel, left of the tree — it never takes the focus' },
+      { keys: 'ctrl+↑↓', what: 'the previous / next worktree, from anywhere, Claude included — each opens the way you left it' },
       {
-        keys: 'w',
-        what: 'show or hide the worktree panel, left of the tree. With the focus on it: ↑↓ choose, enter switches to one (its own staging and threads), n creates one, D deletes one, C deletes every merged one that is clean',
+        keys: 'W',
+        what: 'the worktree menu: ↑↓ choose, enter switches to one (its own staging and threads), n creates one, D deletes one, C deletes every merged one that is clean, esc closes',
       },
       { keys: 'g', what: 'open lazygit' },
+      {
+        keys: 'ctrl+space',
+        what: 'type in this worktree\'s Claude (starting it if needed, resuming its last conversation); inside, the same key brings the files back — every other key is Claude\'s, ctrl+c included',
+      },
       {
         keys: 'a',
         what: 'Claude in a new terminal window, in this worktree and named after it — resumes its last conversation',

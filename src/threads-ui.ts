@@ -301,6 +301,9 @@ export function handleCardKey(app: App, key: string): boolean {
       save(app)
       return true
     }
+    case 'R':
+      askClaude(app, t)
+      return true
     case 'D': {
       if (!threadsWritable(app)) return true
       const n = t.comments.length
@@ -485,6 +488,35 @@ export function handleThreadListKey(app: App, key: string): boolean {
       save(app)
       return true
     }
+    case 'R': {
+      const t = threads[list.cursor]
+      if (t) askClaude(app, t)
+      return true
+    }
+    case 'D': {
+      // The way to a thread whose lines are not on screen anywhere — its file
+      // gone, or not listed in this mode. Asks, the same as `D` on the card.
+      const t = threads[list.cursor]
+      if (!t || !threadsWritable(app)) return true
+      const n = t.comments.length
+      app.confirm = {
+        title: `Delete this thread? (${n} ${n === 1 ? 'comment' : 'comments'})`,
+        detail: [`${t.file}:${t.range.start}`],
+        yes: 'delete',
+        no: 'keep',
+        onYes: () => {
+          if (!threadsWritable(app)) return
+          app.withStableCursor(() => {
+            app.store.deleteThread(t.id)
+            app.expandedThreads.delete(t.id)
+          })
+          const left = threadListThreads(threadListEntries(app, list.openOnly)).length
+          list.cursor = Math.max(0, Math.min(list.cursor, left - 1))
+          save(app)
+        },
+      }
+      return true
+    }
     default:
       return true
   }
@@ -507,6 +539,34 @@ function readWorkingTree(file: string): string | null {
  * Fire and forget: the in-memory store is already updated, so the UI is correct
  * the moment this is called; only the disk write is still in flight.
  */
+/**
+ * askClaude is `R`: this worktree's Claude answers this one thread, in place —
+ * `/refine-resolve <id>` typed into it, starting it if needed, without leaving
+ * where you are. The thread reads as being answered until the reply lands.
+ * Only a pending one: resolved, already taken, or with Claude's word last,
+ * there is nothing for it to answer (`r` adds yours first).
+ */
+export function askClaude(app: App, t: StoredThread): void {
+  if (app.threadState(t) !== 'pending' || !threadsWritable(app)) return
+  app.withStableCursor(() => app.store.setAnswering(t.id, true))
+  save(app)
+  app.claude.ask(app.root, `/refine-resolve ${t.id}`)
+}
+
+/**
+ * clearStaleAnswering drops the marks of threads still being answered when
+ * nobody is answering them: this worktree's Claude stopped or went away
+ * without a reply. A Claude that takes one up again marks it again.
+ */
+export function clearStaleAnswering(app: App): void {
+  const stale = app.store.threads.filter((t) => app.threadState(t) === 'answering')
+  if (stale.length === 0 || app.store.writeBlocked() !== null) return
+  app.withStableCursor(() => {
+    for (const t of stale) app.store.setAnswering(t.id, false)
+  })
+  save(app)
+}
+
 function save(app: App): void {
   void persistStore(app)
 }

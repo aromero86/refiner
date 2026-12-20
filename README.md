@@ -200,33 +200,50 @@ fichero que estabas viendo no tiene cambios, el panel derecho se vacía.
 ### Worktrees
 
 `w` muestra u oculta el panel de worktrees: una columna fija a la izquierda del
-árbol con el principal y cada uno de `git worktree list`. `←`/`→` llevan el foco
-de un panel a otro (worktrees │ árbol │ diff), y con el foco en él sus teclas
-actúan sobre el worktree seleccionado; las demás siguen siendo las globales.
-`enter` cambia refiner entero a ese worktree, sin salir. Cada worktree tiene su
+árbol con el principal y cada uno de `git worktree list`. Solo informa, nunca
+coge el foco. `ctrl+↑`/`ctrl+↓` cambian refiner entero al worktree anterior o
+siguiente, desde cualquier sitio (también desde Claude) y aunque el panel esté
+oculto. `W` abre un modal con los worktrees: `↑↓` elige, `enter` cambia a ese
+worktree, `n` crea uno, `D` borra uno, `C` limpia los mergeados y `esc` lo
+cierra. Funciona también con el panel oculto. Cada worktree tiene su
 propio índice y su propio `.refiner/comments.json`, así que lo que has stageado
 en uno sigue ahí cuando vuelves, y los threads que deja un agente trabajando en su
 worktree se ven al entrar en él. La cabecera dice dónde estás (`app ⎇ feat-x`) y
 el panel lo marca con `●`.
 
-Cada fila se marca con lo que git sabe de ella: `✓` mergeado, `±N` cambios sin
-commitear y `…` mientras git responde. "Merged" se mide contra la rama por defecto del remoto (`origin/HEAD`, o
+Cada worktree ocupa unas líneas: su rama, lo que git sabe de él (`±N changes`
+sin commitear o `clean`, `✓ merged`, `…` mientras git responde) y, si tiene
+Claude, qué está haciendo. "Merged" se mide contra la rama por defecto del remoto (`origin/HEAD`, o
 si no `main`/`master`) y reconoce los tres tipos de merge de un PR: merge commit,
 rebase y squash. refiner no hace `fetch` por su cuenta; la cabecera de la lista
 dice cuándo fue el último.
 
-Con `a` abres Claude para el worktree en el que estás: una ventana de terminal
+Claude también vive dentro de refiner, uno por worktree. `ctrl+space` te pone a
+escribir en el Claude de este worktree (lo arranca si no está), que ocupa el
+sitio del árbol y el diff; la misma tecla dentro te devuelve a los archivos, con
+el foco donde lo tenías. Dentro, todas las teclas son de Claude (`ctrl+c`
+incluido) menos `ctrl+space` y `ctrl+↑↓`. Cada worktree se abre como lo dejaste:
+en su Claude o en sus archivos. Claude sigue vivo al cambiar de worktree y se
+cierra con refiner.
+
+El panel dice qué hace el Claude de cada worktree: `◐ working`, `▲ needs you`
+(un permiso o una pregunta), `✓ finished` (hasta que entras a verlo) o `✳ idle`.
+Lo sabe por unos hooks de Claude Code que refiner le pasa con `--settings`, sin
+tocar tu configuración. Si uno que no estás mirando te necesita o termina, avisa
+también con `notify-send`.
+
+Con `a`, en cambio, Claude se abre en una ventana de terminal
 nueva, en su carpeta, con `claude -n <worktree>`. Si ese worktree ya tiene una
 conversación guardada, añade `-c` para retomarla; así cada worktree tiene la suya.
 La ventana es independiente: cerrar refiner o cambiar de worktree no la cierra. La terminal sale de `$TERMINAL` (o `terminal` en `config.toml`).
 
-Para crear uno: `n` con el foco en el panel pide el nombre de la rama y lo crea al lado
+Para crear uno: `n` en el menú de `W` pide el nombre de la rama y lo crea al lado
 del repo principal (`../<repo>-<rama>`, fuera de él para que lo que haga un agente
 ahí no refresque la vista del principal), y refiner entra en él. Si la rama no
 existe, sale de la rama base (`origin/main`…) sin upstream, para que un `git pull`
 no te traiga main; si existe, se hace checkout de ella.
 
-Para limpiar: `D` borra el worktree del cursor y `C` todos los mergeados que estén
+Para limpiar: en el menú de `W`, `D` borra el worktree del cursor y `C` todos los mergeados que estén
 limpios. La rama se borra con ellos solo si está mergeada. Nunca se fuerza: un
 worktree con cambios sin commitear no se toca. Y como `.refiner/` suele estar
 ignorado por git (y git borra lo ignorado sin preguntar), la confirmación avisa si
@@ -241,7 +258,7 @@ orden. La fuente de verdad es [`src/keymap.ts`](src/keymap.ts).
 
 | Tecla | Acción |
 |-------|--------|
-| `← →` | Mover el foco entre paneles: worktrees (si está visible) │ árbol │ diff |
+| `← →` | Mover el foco entre paneles: árbol │ diff |
 | `b` | Auto-ocultar el árbol mientras el diff tiene el foco |
 | `[` `]` | Estrechar / ensanchar el árbol |
 
@@ -278,9 +295,10 @@ orden. La fuente de verdad es [`src/keymap.ts`](src/keymap.ts).
 | `e` | Sobre una tarjeta: editar tu último comentario del thread |
 | `x` | Sobre una tarjeta: resolver el thread, o reabrirlo — resuelto se pliega a una sola fila apagada |
 | `D` | Sobre una tarjeta: borrar el thread entero (pide confirmación) |
+| `R` | Sobre una tarjeta o en la lista: el Claude de este worktree responde ese thread ahí mismo (`/refine-resolve <id>`), arrancándolo si hace falta. Se ve "Claude answering…" hasta que contesta, y "new reply" hasta que lo miras |
 | `z` | Desplegar todas las tarjetas del fichero, o plegarlas todas |
 | `n` / `N` | Siguiente / anterior thread, cruzando ficheros en el orden del árbol |
-| `c` | Listar todos los threads del repo, agrupados por fichero — `enter` salta a la tarjeta, `x` resuelve o reabre, `o` oculta los resueltos |
+| `c` | Listar todos los threads del repo, agrupados por fichero — `enter` salta a la tarjeta, `x` resuelve o reabre, `D` lo borra (pregunta antes), `R` se lo manda a Claude, `o` oculta los resueltos |
 | `alt+enter` | Guardar lo que has escrito (`alt+s` y `⌃s` también valen) |
 | `esc` | Cancelar la escritura |
 
@@ -294,8 +312,11 @@ editar y no abrir el editor. Fuera de una tarjeta vuelven a ser las de siempre.
 |-------|--------|
 | `r` | Refrescar — re-lee git y `.refiner/comments.json` |
 | `g` | Abrir lazygit |
+| `ctrl+space` | Escribir en el Claude de este worktree (lo arranca si no está, retomando su última conversación); dentro, la misma tecla vuelve a los archivos — todas las demás teclas son de Claude, `ctrl+c` incluido |
 | `a` | Claude en una terminal nueva, en este worktree y con su nombre — retoma su última conversación |
-| `w` | Panel de worktrees, a la izquierda del árbol — con el foco en él: `enter` cambia a uno, `n` crea uno, `D` borra uno, `C` borra todos los mergeados limpios |
+| `w` | Mostrar u ocultar el panel de worktrees, a la izquierda del árbol |
+| `ctrl+↑ ctrl+↓` | Worktree anterior / siguiente, desde cualquier sitio, Claude incluido |
+| `W` | Menú de worktrees: `↑↓` elige, `enter` cambia a uno, `n` crea uno, `D` borra uno, `C` borra todos los mergeados limpios, `esc` cierra |
 | `k` | Esta ayuda (`?` también) |
 | `t` | Selector de tema — `↑↓` lo aplica de verdad sobre el diff que tienes detrás, `enter` lo deja puesto, `esc` devuelve el que había |
 | `q` / `esc` | Salir — pide confirmación primero |
@@ -307,7 +328,7 @@ Dentro de cada overlay, además:
   cierra. Todo lo demás va al campo de texto.
 - **Lista de threads** (`c`): se abre sobre el thread bajo el cursor, agrupada por
   fichero en el orden del árbol, con el badge de severidad de cada uno. `↑↓`,
-  `enter` salta a la tarjeta, `x` resuelve o reabre sin salir, `o` alterna entre
+  `enter` salta a la tarjeta, `x` resuelve o reabre sin salir, `D` lo borra (pregunta antes), `R` se lo manda a Claude, `o` alterna entre
   solo abiertos y todos (se recuerda durante la sesión), `esc` o `c` cierran.
 - **Ayuda** (`k`): `↑↓`, `⌃u` / `⌃d`, `home`; `esc`, `k`, `?` o `q` cierran.
 - **Temas** (`t`): `↑↓` previsualiza, `enter` guarda la elección, `esc`, `t` o `q`

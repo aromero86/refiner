@@ -89,6 +89,12 @@ export interface StoredThread {
   status: ThreadStatus
   comments: StoredComment[]
   anchor?: Anchor
+  /**
+   * When an agent took the thread to answer it (ISO-8601), until its reply
+   * lands. Set by `R` in refiner or by `/refine-resolve` as it starts; cleared
+   * by the reply, or by refiner when the Claude that took it stops.
+   */
+  answering?: string
 }
 
 export interface StoreData {
@@ -124,6 +130,7 @@ type Op =
   | { kind: 'setRange'; threadId: string; range: { start: number; end: number } }
   | { kind: 'setAnchor'; threadId: string; anchor: Anchor }
   | { kind: 'setStatus'; threadId: string; status: ThreadStatus }
+  | { kind: 'setAnswering'; threadId: string; answering: string | null }
 
 /**
  * normalize makes parsed JSON safe to render from by MUTATING it, never by
@@ -558,6 +565,13 @@ export class Store {
           t.status = op.status
           break
         }
+        case 'setAnswering': {
+          const t = base.threads.find((x) => x.id === op.threadId)
+          if (!t) break
+          if (op.answering === null) delete t.answering
+          else t.answering = op.answering
+          break
+        }
       }
     }
   }
@@ -707,6 +721,16 @@ export class Store {
     if (!t) throw new Error(`thread ${threadId} not found`)
     t.status = status
     this.pending.push({ kind: 'setStatus', threadId, status })
+  }
+
+  /** setAnswering marks a thread as being answered by an agent, or clears the mark. */
+  setAnswering(threadId: string, on: boolean): void {
+    const t = this.data.threads.find((x) => x.id === threadId)
+    if (!t) throw new Error(`thread ${threadId} not found`)
+    const answering = on ? new Date().toISOString() : null
+    if (answering === null) delete t.answering
+    else t.answering = answering
+    this.pending.push({ kind: 'setAnswering', threadId, answering })
   }
 
   private makeComment(c: NewComment): StoredComment {

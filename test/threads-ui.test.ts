@@ -18,6 +18,7 @@ import { Store, type StoredThread } from '../src/comments.ts'
 import { route } from '../src/dispatch.ts'
 import {
   handleCardKey,
+  clearStaleAnswering,
   openOrCreateThread,
   persistStore,
   submitCompose,
@@ -429,4 +430,66 @@ test('the list opens on the thread under the cursor, and x resolves from inside 
   expect(app.threadList).toBeNull()
   expect(app.threadAtCursor()?.id).toBe('t-B')
   expect(app.expandedThreads.has('t-B')).toBe(true)
+})
+
+test('D in the list deletes the thread under the cursor, after asking', async () => {
+  const app = await paneOn([thread('t-A', 1, 1), thread('t-B', 4, 4)])
+  onCard(app, 't-B')
+  press(app, 'c')
+  press(app, 'D')
+  expect(app.confirm?.title).toBe('Delete this thread? (1 comment)')
+  press(app, 'n')
+  expect(app.store.threads.map((t) => t.id)).toEqual(['t-A', 't-B'])
+  press(app, 'D')
+  app.confirm!.onYes()
+  app.confirm = null
+  await settle(app)
+  expect(app.store.threads.map((t) => t.id)).toEqual(['t-A'])
+  expect(app.threadList).not.toBeNull()
+  expect(app.threadList?.cursor).toBe(0)
+})
+
+function replied(id: string, start: number): StoredThread {
+  const t = thread(id, start, start)
+  t.comments.push({ id: `${id}-r`, author: 'Claude Code', role: 'assistant', body: 'done', createdAt: '2026-01-01T00:00:00.000Z' })
+  return t
+}
+
+test('a reply from Claude is unread until the cursor is on its card', async () => {
+  const app = await paneOn([thread('t-A', 1, 1), replied('t-B', 4)])
+  app.root = dir
+  const tA = app.store.threads.find((t) => t.id === 't-A')!
+  const tB = app.store.threads.find((t) => t.id === 't-B')!
+  expect(app.threadState(tA)).toBe('pending')
+  expect(app.threadState(tB)).toBe('unread')
+  onCard(app, 't-B')
+  app.markThreadSeen()
+  expect(app.threadState(tB)).toBe('replied')
+  // Remembered on disk, beside the threads.
+  const marks = JSON.parse(await Bun.file(join(dir, '.refiner', 'read.json')).text())
+  expect(marks['t-B']).toBe('t-B-r')
+})
+
+test('R sends a pending thread to Claude and marks it answering; a stop clears the mark', async () => {
+  const app = await paneOn([thread('t-A', 1, 1), replied('t-B', 4)])
+  app.root = dir
+  const asked: string[] = []
+  app.claude = { ...app.claude, ask: (_root, text) => void asked.push(text) }
+  onCard(app, 't-A')
+  press(app, 'R')
+  await settle(app)
+  expect(asked).toEqual(['/refine-resolve t-A'])
+  const tA = () => app.store.threads.find((t) => t.id === 't-A')!
+  expect(app.threadState(tA())).toBe('answering')
+  // Already being answered, or with Claude's word last: nothing to send.
+  press(app, 'R')
+  onCard(app, 't-B')
+  press(app, 'R')
+  expect(asked).toHaveLength(1)
+
+  clearStaleAnswering(app)
+  await settle(app)
+  expect(app.threadState(tA())).toBe('pending')
+  const disk = JSON.parse(await Bun.file(storePath).text())
+  expect(disk.threads[0].answering).toBeUndefined()
 })
