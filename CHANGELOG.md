@@ -11,14 +11,27 @@ Como no hay tags todavía, cada versión lista los commits que la componen.
 
 ### Añadido
 
+- **Claude dentro de refiner (`ctrl+space`)**: un `claude` por worktree, en su
+  propio PTY y pintado con el terminal incrustado de OpenTUI (Ghostty).
+  `ctrl+space` te pone a escribir en él (lo arranca si no está) y la misma tecla
+  te devuelve a los archivos; dentro, todas las demás teclas son de Claude
+  (`ctrl+c` incluido) menos `ctrl+↑↓`. Cada worktree se abre como lo dejaste, en
+  su Claude o en sus archivos. Sigue vivo al cambiar de worktree y se cierra con
+  refiner. El panel de worktrees dice qué hace cada uno (trabajando, te
+  necesita, terminado, parado), por hooks de Claude Code pasados con
+  `--settings`, y `notify-send` avisa cuando uno que no miras te necesita o
+  termina. OpenTUI sube a 0.9.19.
+
 - **Panel de worktrees (`w`)**: una columna fija a la izquierda del árbol que
-  lista los worktrees del repo; `w` la muestra u oculta, y `←`/`→` llevan el foco
-  a ella. Con el foco ahí, sus teclas actúan sobre el worktree seleccionado, y las
-  que no son suyas siguen siendo las globales. `enter` cambia refiner entero a
-  ese worktree sin salir, con su índice y sus threads. `n` crea uno nuevo junto al repo
+  lista los worktrees del repo; `w` la muestra u oculta, y nunca coge el foco.
+  `ctrl+↑`/`ctrl+↓` cambian refiner entero al worktree anterior o siguiente, con
+  su índice y sus threads, desde cualquier sitio. `W` abre un modal con los
+  worktrees: `enter` cambia a uno, `n` crea uno nuevo junto al repo
   principal, desde la rama base, y entra en él. Marca cuáles están mergeados en
   la rama por defecto (merge commit, rebase o squash) y permite borrarlos, uno a
   uno (`D`) o todos los mergeados y limpios de una vez (`C`), junto con su rama.
+  Cada worktree recuerda su navegador de archivos (archivo, foco, carpetas,
+  scroll del diff) al volver a él.
 - **Claude por worktree (`a`)**: abre una ventana de terminal nueva en el
   worktree actual con `claude -n <worktree>`, y con `-c` si ese worktree ya tiene
   una conversación, para retomarla. Independiente de refiner; la terminal se elige con `$TERMINAL` o

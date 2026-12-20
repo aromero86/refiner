@@ -23,7 +23,7 @@ export const KEYMAP: readonly KeySection[] = [
   {
     title: 'Panes',
     bindings: [
-      { keys: '← →', what: 'move focus between the panes: worktrees (when shown) │ file tree │ diff' },
+      { keys: '← →', what: 'move focus between the panes: file tree │ diff' },
       { keys: 'b', what: 'auto-hide the tree while the diff has focus' },
       { keys: '[ ]', what: 'narrow / widen the tree' },
     ],
@@ -83,11 +83,17 @@ export const KEYMAP: readonly KeySection[] = [
     title: 'Session',
     bindings: [
       { keys: 'r', what: 'refresh — re-reads git and .refiner/comments.json' },
+      { keys: 'w', what: 'show or hide the worktree panel, left of the tree — it never takes the focus' },
+      { keys: 'ctrl+↑↓', what: 'the previous / next worktree, from anywhere, Claude included — each opens the way you left it' },
       {
-        keys: 'w',
-        what: 'show or hide the worktree panel, left of the tree. With the focus on it: ↑↓ choose, enter switches to one (its own staging and threads), n creates one, D deletes one, C deletes every merged one that is clean',
+        keys: 'W',
+        what: 'the worktree menu: ↑↓ choose, enter switches to one (its own staging and threads), n creates one, D deletes one, C deletes every merged one that is clean, esc closes',
       },
       { keys: 'g', what: 'open lazygit' },
+      {
+        keys: 'ctrl+space',
+        what: 'type in this worktree\'s Claude (starting it if needed, resuming its last conversation); inside, the same key brings the files back — every other key is Claude\'s, ctrl+c included',
+      },
       {
         keys: 'a',
         what: 'Claude in a new terminal window, in this worktree and named after it — resumes its last conversation',

@@ -26,7 +26,8 @@ import {
   type CliRenderer,
   type TextChunk,
 } from '@opentui/core'
-import { App, fileModeLabel, Focus, ViewMode, viewModeLabel, type WorktreeRow } from './app.ts'
+import { EmbeddedClaude } from './claude-host.ts'
+import { App, fileModeLabel, Focus, ViewMode, viewModeLabel, type WorktreePicker, type WorktreeRow } from './app.ts'
 import { worktreeName } from './worktrees.ts'
 import { creationPreview } from './worktree-ui.ts'
 import { BUILTIN_THEMES } from './theme.ts'
@@ -119,6 +120,11 @@ export class View {
   private ruleText!: TextRenderable
   private contentBox!: BoxRenderable
   private contentText!: TextRenderable
+  /** Where the current worktree's Claude is painted, in place of tree and diff. */
+  private claudeBox!: BoxRenderable
+  /** "a starts Claude here", while the worktree has none. */
+  private claudeHint!: TextRenderable
+  private claude!: EmbeddedClaude
 
   private helpBox!: BoxRenderable
   private helpText!: TextRenderable
@@ -178,6 +184,8 @@ export class View {
         this.worktreeInput.value = v
       },
     }
+    this.claude = new EmbeddedClaude(app, renderer, this.claudeBox)
+    app.claude = this.claude
   }
 
   /**
@@ -197,6 +205,10 @@ export class View {
 
     if (app.worktreePicker?.naming && this.worktreeInput.visible) this.worktreeInput.focus()
     else this.worktreeInput.blur()
+
+    // Last, so it is the terminal that ends up holding the keyboard.
+    const overlay = app.confirm !== null || app.help !== null || app.finder !== null
+    this.claude.sync(app.claudeView, app.focus === Focus.Claude && !overlay)
   }
 
   private build(): void {
@@ -323,11 +335,25 @@ export class View {
     this.wtRuleText = new TextRenderable(ctx, { content: '', wrapMode: 'none' })
     this.wtRuleBox.add(this.wtRuleText)
 
+    // Claude's box is the one pane with a frame: its border is what says the
+    // keyboard is Claude's (lit) or refiner's (muted).
+    this.claudeBox = new BoxRenderable(ctx, {
+      backgroundColor: S.palette.background,
+      border: true,
+      borderStyle: 'rounded',
+      borderColor: S.palette.muted,
+      flexGrow: 1,
+    })
+    this.claudeBox.visible = false
+    this.claudeHint = new TextRenderable(ctx, { content: '', wrapMode: 'none' })
+    this.claudeBox.add(this.claudeHint)
+
     middle.add(this.wtBox)
     middle.add(this.wtRuleBox)
     middle.add(this.treeBox)
     middle.add(this.ruleBox)
     middle.add(this.contentBox)
+    middle.add(this.claudeBox)
 
     root.add(headerBox)
     root.add(hRuleBox)
@@ -434,9 +460,10 @@ export class View {
   private applyPalette(): void {
     const p = S.palette
     this.renderer.setBackgroundColor(p.background)
-    for (const box of [this.wtBox, this.wtRuleBox, this.treeBox, this.ruleBox, this.contentBox]) {
+    for (const box of [this.wtBox, this.wtRuleBox, this.treeBox, this.ruleBox, this.contentBox, this.claudeBox]) {
       box.backgroundColor = p.background
     }
+    this.claude?.restyle()
     for (const box of this.overlays) {
       box.backgroundColor = p.background
       box.borderColor = p.primary
@@ -604,8 +631,47 @@ export class View {
     this.subRuleText.content = this.buildRuleRow(RULE_CROSS, S.paneRuleSoft, S.paneRule)
 
     const contentInnerW = Math.max(1, app.diffPanelWidth() - PANE_PAD_W)
+    this.contentBox.visible = !app.claudeView
+    this.claudeBox.visible = app.claudeView
+    if (app.claudeView) {
+      this.contentTitleText.content = this.buildClaudeTitle(contentInnerW)
+      this.renderClaudeBox()
+      return
+    }
     this.contentTitleText.content = this.buildContentTitle(contentInnerW)
     this.contentText.content = this.buildContent(contentInnerW, innerH)
+  }
+
+  /** The title over Claude: whose it is, and the keys that are not Claude's. */
+  private buildClaudeTitle(w: number): StyledText {
+    const app = this.app
+    const focused = app.focus === Focus.Claude
+    const left = [
+      chunk('CLAUDE', focused ? S.paneTitleFocus : S.paneTitle),
+      chunk(' · ', S.dim),
+      chunk(app.branch || app.repoName, S.mode),
+    ]
+    const right: TextChunk[] = [
+      chunk('ctrl+space', S.hotkey),
+      chunk(' files · ', S.dim),
+      chunk('ctrl+↑↓', S.hotkey),
+      chunk(' worktrees', S.dim),
+    ]
+    return rowsToStyledText([pinRight(left, right, w)])
+  }
+
+  private renderClaudeBox(): void {
+    const app = this.app
+    const running = app.claude.has(app.root)
+    const focused = app.focus === Focus.Claude
+    this.claudeBox.borderColor = focused ? S.palette.accent : S.palette.muted
+    this.claudeHint.visible = !running
+    if (!running) {
+      this.claudeHint.content = rowsToStyledText([
+        [],
+        [chunk(' starting Claude in ', S.dim), chunk(app.branch || app.repoName, S.mode), chunk('…', S.dim)],
+      ])
+    }
   }
 
   /**
@@ -670,73 +736,100 @@ export class View {
 
   // --------------------------------------------------------------- worktrees
 
-  /** The panel's title: what it lists, lit while it has the focus. */
+  /** The panel's title: what it lists, lit while `W`'s menu is open on it. */
   private buildWorktreeTitle(w: number): TextChunk[] {
-    const app = this.app
-    const focused = app.focus === Focus.Worktrees
-    const left = [chunk('WORKTREES', focused ? S.paneTitleFocus : S.paneTitle)]
-    const n = app.worktreePicker?.rows.length ?? 0
+    const left = [chunk('WORKTREES', S.paneTitle)]
+    const n = this.app.worktreePicker?.rows.length ?? 0
     return pinRight(left, n > 0 ? [chunk(String(n), S.dim)] : [], w)
   }
 
   /**
-   * The worktree panel: one row per worktree, `●` where you are, the branch
-   * (the directory when detached), and its tags pinned right in a few columns —
-   * the panel is narrow, so each tag is a glyph and a count. Threads are not
-   * among them: they are counted only to warn before a removal loses them. Under the list, the
-   * picker's note, and while the panel has the focus, its keys.
+   * The worktree panel: a few lines per worktree — its name with `●` where you
+   * are, what git says of it, and what its Claude is doing — with a blank line
+   * between them. Threads are not shown: they are counted only to warn before a
+   * removal loses them. It only informs: no cursor, no keys — those are `W`'s
+   * menu.
    */
   private buildWorktreePanel(w: number, h: number): StyledText {
     const app = this.app
     const p = app.worktreePicker
     if (!p || (p.loading && p.rows.length === 0)) return rowsToStyledText([[chunk('Loading…', S.dim)]])
-
-    const focused = app.focus === Focus.Worktrees
-    const foot: TextChunk[][] = []
-    if (p.note !== '') {
-      for (const line of wrapLine(p.note, w).slice(0, 3)) foot.push([chunk(line, S.hotkey)])
-    }
-    if (focused) {
-      foot.push(clampRow([chunk('↵', S.hotkey), chunk(' switch  ', S.dim), chunk('n', S.hotkey), chunk(' new', S.dim)], w))
-      foot.push(clampRow([chunk('D', S.hotkey), chunk(' delete  ', S.dim), chunk('C', S.hotkey), chunk(' clean merged', S.dim)], w))
-    }
-    const listH = Math.max(1, h - (foot.length > 0 ? foot.length + 1 : 0))
-
-    let start = Math.max(0, p.cursor - Math.floor(listH / 2))
-    const end = Math.min(p.rows.length, start + listH)
-    start = Math.max(0, end - listH)
-    const rows: TextChunk[][] = []
-    for (let i = start; i < end; i++) {
-      rows.push(this.buildWorktreePanelRow(p.rows[i]!, i === p.cursor, focused, w))
-    }
-    if (foot.length > 0) {
-      while (rows.length < listH) rows.push([])
-      rows.push([], ...foot)
-    }
-    return rowsToStyledText(rows)
+    const here = Math.max(0, p.rows.findIndex((r) => r.wt.path === app.root))
+    return rowsToStyledText(this.worktreeItems(p.rows, here, w, h))
   }
 
-  private buildWorktreePanelRow(r: WorktreeRow, isCursor: boolean, focused: boolean, w: number): TextChunk[] {
+  /**
+   * The worktrees as cards, windowed to `h` lines so that card `focus` is on
+   * screen and its border lit.
+   */
+  private worktreeItems(rows: WorktreeRow[], focus: number, w: number, h: number): TextChunk[][] {
+    const lines: TextChunk[][] = []
+    let focusStart = 0
+    let focusEnd = 0
+    rows.forEach((r, i) => {
+      if (i === focus) focusStart = lines.length
+      lines.push(...this.buildWorktreeCard(r, i === focus, w))
+      if (i === focus) focusEnd = lines.length
+    })
+    let start = Math.max(0, Math.min(focusStart, lines.length - h))
+    if (focusEnd - start > h) start = focusStart
+    return lines.slice(start, start + h)
+  }
+
+  /**
+   * One worktree as a card: its branch, what git says of it, and what its
+   * Claude is doing when it has one. The border marks the selected one — the
+   * menu's cursor, or in the panel the worktree you are in — in focus color;
+   * the rest are muted. Only plain one-column symbols inside: Nerd Font icons
+   * are one column to some terminals and two to others, and would push the
+   * right border out of line.
+   */
+  private buildWorktreeCard(r: WorktreeRow, selected: boolean, w: number): TextChunk[][] {
     const app = this.app
-    const bg = isCursor ? (focused ? S.palette.cursorBg : S.palette.cursorBgIdle) : undefined
-    const paint = (style: Style): Style => (bg ? withBg(style, bg) : style)
     const here = r.wt.path === app.root
+    const edge: Style = selected ? { fg: S.palette.focus, bold: true } : { fg: S.palette.muted }
+    const innerW = Math.max(1, w - 4)
+    const line = (chunks: TextChunk[]): TextChunk[] => [chunk('│ ', edge), ...pinRight(chunks, [], innerW), chunk(' │', edge)]
+    const rule = '─'.repeat(Math.max(0, w - 2))
     const label = r.wt.branch || worktreeName(r.wt)
-    const left: TextChunk[] = [
-      chunk(here ? '● ' : '  ', paint(S.marker)),
-      chunk(label, paint(here ? { ...S.text, bold: true } : r.wt.branch ? S.text : S.dim)),
+    const out: TextChunk[][] = [
+      [chunk(`╭${rule}╮`, edge)],
+      line([
+        chunk('⎇ ', here ? { fg: S.palette.accent, bold: true } : S.dim),
+        chunk(label, here ? { ...S.text, bold: true } : r.wt.branch ? S.text : S.dim),
+      ]),
     ]
-    const tags: TextChunk[] = []
-    const tag = (text: string, style: Style): void => {
-      tags.push(chunk(' ', paint(S.text)), chunk(text, paint(style)))
+
+    const git: TextChunk[] = []
+    const part = (text: string, style: Style): void => {
+      if (git.length > 0) git.push(chunk(' · ', S.dim))
+      git.push(chunk(text, style))
     }
-    if (r.wt.prunable) tag('✗', S.del)
-    if (r.wt.locked) tag('⚿', S.hotkey)
-    if (r.merge === 'merged') tag('✓', { ...S.add, bold: true })
-    if (r.dirty !== null && r.dirty > 0) tag(`±${r.dirty}`, S.del)
-    else if (r.dirty !== null && r.dirty < 0) tag('±?', S.del)
-    if (r.merge === null || r.dirty === null) tag('…', S.dim)
-    return pinRight(left, tags, w, bg ? { bg } : undefined)
+    if (r.wt.prunable) part('directory gone', S.del)
+    else {
+      if (r.dirty === null) part('checking…', S.dim)
+      else if (r.dirty < 0) part('status unreadable', S.del)
+      else if (r.dirty > 0) part(`±${r.dirty} ${r.dirty === 1 ? 'change' : 'changes'}`, S.hotkey)
+      else part('clean', S.dim)
+      if (r.merge === 'merged') part('✓ merged', S.add)
+      if (r.wt.locked) part('locked', S.hotkey)
+    }
+    out.push(line(git))
+
+    const state = app.claude.state(r.wt.path)
+    if (state !== null) {
+      const [glyph, text, style]: [string, string, Style] =
+        state === 'working'
+          ? [SPINNER[Math.floor(Date.now() / 100) % SPINNER.length]!, 'working', { fg: S.palette.accent, bold: true }]
+          : state === 'needs'
+            ? ['●', 'needs you', { ...S.del, bold: true }]
+            : state === 'done'
+              ? ['✓', 'finished', { ...S.add, bold: true }]
+              : ['·', 'idle', S.dim]
+      out.push(line([chunk('✻ Claude ', { fg: S.palette.accent }), chunk(`${glyph} ${text}`, style)]))
+    }
+    out.push([chunk(`╰${rule}╯`, edge)])
+    return out
   }
 
   // -------------------------------------------------------------------- tree
@@ -1293,12 +1386,16 @@ export class View {
   }
 
   /**
-   * renderWorktreePicker draws the one overlay the worktree panel still has:
-   * the name field `n` opens, with where the worktree would land.
+   * renderWorktreePicker draws `W`'s menu — the worktrees, a cursor, its keys —
+   * and over it, the name field `n` opens, with where the worktree would land.
    */
   private renderWorktreePicker(): void {
     const app = this.app
     const p = app.worktreePicker
+    if (p && !p.naming && app.focus === Focus.Worktrees) {
+      this.renderWorktreeMenu(p)
+      return
+    }
     if (!p?.naming) {
       this.worktreeBox.visible = false
       this.worktreeInput.visible = false
@@ -1337,6 +1434,53 @@ export class View {
     this.worktreeFoot.height = foot.length
     const outerW = contentW + 2
     const totalH = Math.min(app.height, rows.length + 1 + foot.length + OVERLAY_CHROME_H)
+    this.worktreeBox.width = outerW
+    this.worktreeBox.height = totalH
+    this.worktreeBox.left = Math.max(0, Math.floor((app.width - outerW) / 2))
+    this.worktreeBox.top = Math.max(0, Math.floor((app.height - totalH) / 2))
+    this.worktreeBox.visible = true
+  }
+
+  private renderWorktreeMenu(p: WorktreePicker): void {
+    const app = this.app
+    this.worktreeInput.visible = false
+    const contentW = Math.min(80, Math.max(40, app.width - 8))
+    const rowW = Math.max(1, contentW - 4)
+    const listH = Math.max(1, Math.min(p.rows.length * 5, app.height - 12))
+    const rows: TextChunk[][] = [
+      [chunk('Worktrees', S.appName), chunk(p.base !== '' ? `  base ${p.base}` : '', S.dim)],
+      [],
+    ]
+    if (p.loading && p.rows.length === 0) rows.push([chunk('Loading…', S.dim)])
+    rows.push(...this.worktreeItems(p.rows, p.cursor, rowW, listH))
+
+    const foot: TextChunk[][] = [[]]
+    if (p.note !== '') {
+      for (const line of wrapLine(p.note, rowW).slice(0, 3)) foot.push([chunk(line, S.hotkey)])
+    }
+    foot.push(
+      clampRow(
+        [
+          chunk('enter', S.hotkey),
+          chunk(' switch · ', S.dim),
+          chunk('n', S.hotkey),
+          chunk(' new · ', S.dim),
+          chunk('D', S.hotkey),
+          chunk(' delete · ', S.dim),
+          chunk('C', S.hotkey),
+          chunk(' clean merged · ', S.dim),
+          chunk('esc', S.hotkey),
+          chunk(' close', S.dim),
+        ],
+        rowW,
+      ),
+    )
+    this.worktreeText.content = rowsToStyledText(rows)
+    this.worktreeText.height = rows.length
+    this.worktreeFoot.content = rowsToStyledText(foot)
+    this.worktreeFoot.height = foot.length
+    const outerW = contentW + 2
+    const totalH = Math.min(app.height, rows.length + foot.length + OVERLAY_CHROME_H)
     this.worktreeBox.width = outerW
     this.worktreeBox.height = totalH
     this.worktreeBox.left = Math.max(0, Math.floor((app.width - outerW) / 2))
@@ -1629,6 +1773,9 @@ function iconCell(icon: string): string {
  * `left` is truncated when it would collide with `right` — the pinned group always
  * wins, because it is the thing whose alignment the layout exists to guarantee.
  */
+/** The working spinner's frames, one per 100 ms. */
+const SPINNER = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏']
+
 function pinRight(
   left: TextChunk[],
   right: TextChunk[],
