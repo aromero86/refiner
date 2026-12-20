@@ -1120,7 +1120,8 @@ export class View {
   /**
    * renderCompose parks the textarea over the compose rows. The geometry is the
    * pane's: the rows sit `PANE_TOP` under the top of the screen and one column
-   * of padding plus the card bar in from the pane's left edge. A block not
+   * of padding plus the card bar in from the pane's left edge, which is past
+   * the worktree panel and the tree, whichever are on screen. A block not
    * wholly inside the pane — a resize shrank it — hides the widget rather than
    * letting it hang over the title or off the bottom; the tinted rows still
    * show where it is, and the next scroll brings it back.
@@ -1140,7 +1141,8 @@ export class View {
       this.composeInput.visible = false
       return
     }
-    this.composeInput.left = app.treePanelWidth() + app.paneRuleWidth() + 1 + CARD_BAR_W
+    this.composeInput.left =
+      app.worktreePanelWidth() + app.worktreeRuleWidth() + app.treePanelWidth() + app.paneRuleWidth() + 1 + CARD_BAR_W
     this.composeInput.top = PANE_TOP + first
     this.composeInput.width = Math.max(1, contentW - CARD_BAR_W)
     this.composeInput.height = COMPOSE_H
