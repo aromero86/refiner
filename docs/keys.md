@@ -2,8 +2,9 @@
 
 [Español](es/teclas.md)
 
-This table is the same content `k` shows you inside the app, in the same
-order. The source of truth is [`src/keymap.ts`](../src/keymap.ts).
+These are the default keys. All of them can be changed in `config.toml`:
+[Customize → Keys](configuration.md#keys). `k` inside the app shows the ones you
+have, in this same order.
 
 **Panels**
 
@@ -91,8 +92,10 @@ Inside each overlay, also:
 Overlays are modal: they swallow any other key instead of letting it act
 on what is behind them.
 
-`r`, `g`, `c`, `p`, `k`, `t`, `b`, `[`, `]`, `q` and the `← →` arrows are handled before
-the focused panel, so they work the same from the tree and from the diff.
+`r`, `g`, `c`, `p`, `k`, `t`, `b`, `[`, `]`, `q` and the `← →` arrows belong to
+no panel, so they work the same from the tree and from the diff. If you bind one of them
+to something in a panel, that panel wins.
 
 `j`/`k` do **not** navigate. They were an undocumented vim alias and `k` was needed for
-help; use the arrows, `⌃u`/`⌃d`, `home`/`end` or `G`.
+help; use the arrows, `⌃u`/`⌃d`, `home`/`end` or `G`, or
+[bind them yourself](configuration.md#keys).

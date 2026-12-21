@@ -26,7 +26,10 @@ El script reemplaza el directorio de assets en vez de copiarlo encima (si no, se
 anida dentro de sí mismo y arrastra ficheros del build anterior), renombra el
 binario en lugar de escribir sobre él (`ETXTBSY` si lo estás ejecutando), comprueba
 que el sidecar está completo antes y después de copiar, y arranca `refiner --help`
-por el symlink para verificarlo. Nunca borra lo que no ha creado él: un `refiner`
+por el symlink para verificarlo. Si no tienes `~/.config/refiner/config.toml`, deja además uno
+con todos los ajustes y las teclas comentados, listo para editar
+([Personalizar](configuracion.md)); si ya existe no lo toca, y `--uninstall` lo deja donde
+está. Nunca borra lo que no ha creado él: un `refiner`
 que sea un fichero real, o un symlink a otro sitio, se reporta y se planta
 (`--force` solo repunta el symlink).
 

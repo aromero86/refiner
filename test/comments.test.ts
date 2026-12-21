@@ -196,7 +196,7 @@ test('the refusal names the file and says what to do', async () => {
   const s = await Store.loadOrReadOnly(storePath)
   const blocked = s.writeBlocked()
   expect(blocked?.message).toContain(storePath)
-  expect(blocked?.message).toMatch(/press r/)
+  expect(blocked?.message).toMatch(/then refresh/)
   // Same wording the write path uses, so the UI can refuse up front.
   await expect(s.save()).rejects.toThrow(blocked?.message)
 })

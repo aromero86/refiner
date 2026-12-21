@@ -7,8 +7,8 @@
  * first, and anything it declines while a text field is focused falls through to
  * the widget, which is how typing works in the compose box and the file picker.
  *
- * The switch bodies are deliberate near-verbatim ports of the Go handlers, so
- * behaviour differences show up as diffs rather than as subtle drift.
+ * No handler compares keys: each asks `app.keys` (bindings.ts) what the key does
+ * in its context and switches on the action, because config.toml can move them.
  */
 
 import type { CliRenderer, KeyEvent } from '@opentui/core'
@@ -28,12 +28,6 @@ import {
   nextThread,
   openOrCreateThread,
 } from './threads-ui.ts'
-
-/**
- * Into Claude and back out, and the one key refiner takes from it while you
- * type in it. Ctrl+space is a NUL on the wire; terminals spell it either way.
- */
-const CLAUDE_KEYS = new Set(['ctrl+ ', 'ctrl+space', 'ctrl+@'])
 
 export function installKeyHandling(app: App, renderer: CliRenderer): void {
   renderer.keyInput.on('keypress', (event: KeyEvent) => {
@@ -101,27 +95,27 @@ export function route(app: App, renderer: CliRenderer, key: string): boolean {
   if (app.focus === Focus.Content && app.threadAtCursor() && handleCardKey(app, key)) return true
   // `W`'s menu over the worktree panel: modal, like the theme picker.
   if (app.focus === Focus.Worktrees) return handleWorktreeKey(app, key)
-  if (handleGlobalKey(app, renderer, key)) return true
-  switch (app.focus) {
-    case Focus.Tree:
-      return handleTreeKey(app, key)
-    case Focus.Content:
-      return handleContentKey(app, renderer, key)
-    default:
-      return false
-  }
+  // The focused pane before the globals, so the more specific place always wins.
+  // By default they share no key; a user who binds `s` in the diff means it there.
+  if (app.focus === Focus.Tree && handleTreeKey(app, key)) return true
+  if (app.focus === Focus.Content && handleContentKey(app, renderer, key)) return true
+  return handleGlobalKey(app, renderer, key)
 }
 
 function handleClaudeKey(app: App, key: string): boolean {
-  if (CLAUDE_KEYS.has(key)) {
-    leaveClaude(app)
-    return true
+  switch (app.keys.action('claude', key)) {
+    case 'leave':
+      leaveClaude(app)
+      return true
+    case 'prev_worktree':
+      void stepWorktree(app, -1)
+      return true
+    case 'next_worktree':
+      void stepWorktree(app, 1)
+      return true
+    default:
+      return false
   }
-  if (key === 'ctrl+up' || key === 'ctrl+down') {
-    void stepWorktree(app, key === 'ctrl+up' ? -1 : 1)
-    return true
-  }
-  return false
 }
 
 /**
@@ -152,9 +146,8 @@ function leaveClaude(app: App): void {
  * when the key was consumed.
  */
 function handleGlobalKey(app: App, renderer: CliRenderer, key: string): boolean {
-  switch (key) {
-    case 'q':
-    case 'esc':
+  switch (app.keys.action('global', key)) {
+    case 'quit':
       // Both are one keystroke away from anything else you might be doing, so
       // they ask first. ⌃c stays immediate as the deliberate escape hatch.
       {
@@ -168,71 +161,69 @@ function handleGlobalKey(app: App, renderer: CliRenderer, key: string): boolean 
         }
       }
       return true
-    case 'r':
+    case 'refresh':
       // An explicit refresh is the user saying "start over", so it also dismisses
       // whatever error is on screen.
       app.err = null
       void app.refresh()
       reloadPicker(app)
       return true
-    case 'g':
+    case 'lazygit':
       void openLazygit(app, renderer)
       return true
-    case 's':
+    case 'serie':
       void openSerie(app, renderer)
       return true
-    case 'c':
+    case 'threads':
       // Reachable only when no other modal is open — route() checks those first.
       openThreadList(app)
       return true
-    case 'n':
+    case 'next_thread':
       nextThread(app, 1)
       return true
-    case 'N':
+    case 'prev_thread':
       nextThread(app, -1)
       return true
-    case 'z':
+    case 'toggle_cards':
       // Every card in the file at once. From either pane: the tree cursor is
       // often where you are when you want the whole file's review unfolded.
       app.toggleAllExpanded()
       return true
-    case 'p':
-    case 'ctrl+p':
+    case 'find_file':
       // ⌃p is the alias every editor trained people to reach for. It is safe to
       // claim here because overlays get first refusal in `route()`, so it never
       // reaches a focused text widget.
       openFinder(app)
       return true
-    case 'k':
-    case '?':
+    case 'help':
       // The keymap used to live in a permanent footer. Moving it here gives the
       // diff that row back; the header advertises the key so it stays findable.
       app.help = { scrollY: 0, bodyHeight: 0 }
       return true
-    case 'w':
+    case 'worktree_panel':
       toggleWorktreePanel(app)
       return true
-    case 'W':
+    case 'worktree_menu':
       openWorktreeMenu(app)
       return true
-    case 'ctrl+ ':
-    case 'ctrl+space':
-    case 'ctrl+@':
+    case 'claude':
       enterClaude(app)
       return true
-    case 'ctrl+up':
-    case 'ctrl+down':
-      void stepWorktree(app, key === 'ctrl+up' ? -1 : 1)
+    case 'prev_worktree':
+      void stepWorktree(app, -1)
       return true
-    case 'a':
+    case 'next_worktree':
+      void stepWorktree(app, 1)
+      return true
+    case 'claude_window':
       // A new terminal window with Claude in this worktree. Not a popup: it
       // outlives refiner, and nothing here waits for it.
       openClaude(app)
       return true
-    case 'T':
+    case 'shell_window':
       openTerminal(app)
       return true
-    case 't':
+    case 'themes':
       // Opens on the palette in force, so ↑↓ moves away from where you are
       // rather than from the top of a list.
       app.themePicker = { cursor: app.themeIndex(), original: app.themeName }
@@ -240,7 +231,7 @@ function handleGlobalKey(app: App, renderer: CliRenderer, key: string): boolean 
     // The five keys below change the pane's width, and with it the layout:
     // cards re-wrap, so the row under the cursor moves or stops existing.
     // `withStableCursor` keeps the cursor on the same thing.
-    case 'b':
+    case 'toggle_tree':
       // Toggle tree auto-hide: when on, the tree pane hides while content has
       // focus and reappears the moment focus returns to it (left arrow).
       app.withStableCursor(() => {
@@ -248,25 +239,25 @@ function handleGlobalKey(app: App, renderer: CliRenderer, key: string): boolean 
       })
       app.persistState()
       return true
-    case '[':
+    case 'narrow_tree':
       app.withStableCursor(() => {
         app.treeWidthPct = Math.max(15, app.treeWidthPct - 5)
       })
       app.persistState()
       return true
-    case ']':
+    case 'widen_tree':
       app.withStableCursor(() => {
         app.treeWidthPct = Math.min(70, app.treeWidthPct + 5)
       })
       app.persistState()
       return true
     // The panes in a row: tree │ diff.
-    case 'left':
+    case 'focus_left':
       app.withStableCursor(() => {
         if (app.focus === Focus.Content) app.focus = Focus.Tree
       })
       return true
-    case 'right':
+    case 'focus_right':
       app.withStableCursor(() => {
         if (app.focus === Focus.Tree && app.selectedPath !== '') app.focus = Focus.Content
       })
@@ -286,15 +277,12 @@ function handleGlobalKey(app: App, renderer: CliRenderer, key: string): boolean 
 function handleConfirmKey(app: App, key: string): boolean {
   const confirm = app.confirm
   if (!confirm) return false
-  switch (key) {
-    case 'y':
-    case 'enter':
+  switch (app.keys.action('confirm', key)) {
+    case 'yes':
       app.confirm = null
       confirm.onYes()
       return true
-    case 'n':
-    case 'esc':
-    case 'q':
+    case 'no':
       app.confirm = null
       return true
     default:
@@ -310,11 +298,8 @@ function handleConfirmKey(app: App, key: string): boolean {
 function handleHelpKey(app: App, key: string): boolean {
   const help = app.help
   if (!help) return false
-  switch (key) {
-    case 'esc':
-    case 'k':
-    case '?':
-    case 'q':
+  switch (app.keys.action('help', key)) {
+    case 'close':
       app.help = null
       return true
     case 'up':
@@ -323,19 +308,19 @@ function handleHelpKey(app: App, key: string): boolean {
     case 'down':
       help.scrollY++
       return true
-    case 'pgup':
-    case 'ctrl+u':
+    case 'page_up':
       help.scrollY = Math.max(0, help.scrollY - Math.max(1, help.bodyHeight - 1))
       return true
-    case 'pgdown':
-    case 'ctrl+d':
+    case 'page_down':
       help.scrollY += Math.max(1, help.bodyHeight - 1)
       return true
-    case 'home':
+    case 'top':
       help.scrollY = 0
       return true
     default:
-      // Swallow everything else: the overlay is modal.
+      // The key that opened it closes it, whatever it is bound to. Everything
+      // else is swallowed: the overlay is modal.
+      if (app.keys.action('global', key) === 'help') app.help = null
       return true
   }
 }
@@ -352,7 +337,11 @@ function handleThemePickerKey(app: App, key: string): boolean {
   const picker = app.themePicker
   if (!picker) return false
   const n = BUILTIN_THEMES.length
-  switch (key) {
+  const revert = () => {
+    app.setTheme(picker.original)
+    app.themePicker = null
+  }
+  switch (app.keys.action('themes', key)) {
     case 'up':
       picker.cursor = (picker.cursor - 1 + n) % n
       app.setTheme(BUILTIN_THEMES[picker.cursor]!.name)
@@ -361,18 +350,16 @@ function handleThemePickerKey(app: App, key: string): boolean {
       picker.cursor = (picker.cursor + 1) % n
       app.setTheme(BUILTIN_THEMES[picker.cursor]!.name)
       return true
-    case 'enter':
+    case 'keep':
       app.chooseTheme(BUILTIN_THEMES[picker.cursor]!.name)
       app.themePicker = null
       return true
-    case 'esc':
-    case 'q':
-    case 't':
-      app.setTheme(picker.original)
-      app.themePicker = null
+    case 'cancel':
+      revert()
       return true
     default:
-      // Modal: swallow everything else.
+      // The key that opened it closes it. Modal: everything else is swallowed.
+      if (app.keys.action('global', key) === 'themes') revert()
       return true
   }
 }
@@ -381,7 +368,7 @@ function handleTreeKey(app: App, key: string): boolean {
   // Keys that don't act on a row go first. An empty tree is exactly when you most
   // need Tab — no changes to review means CHANGES has nothing in it, and putting
   // this after the guard below left the UI with no way out.
-  if (key === 'tab') {
+  if (app.keys.action('tree', key) === 'toggle_mode') {
     // Contextual: in the tree Tab switches WHAT is listed, in the diff it
     // switches HOW the file is shown.
     //
@@ -396,7 +383,7 @@ function handleTreeKey(app: App, key: string): boolean {
   }
 
   if (app.flat.length === 0) return false
-  switch (key) {
+  switch (app.keys.action('tree', key)) {
     case 'up':
       // Wraps around, matching the original.
       app.cursor = (app.cursor - 1 + app.flat.length) % app.flat.length
@@ -406,10 +393,10 @@ function handleTreeKey(app: App, key: string): boolean {
       app.cursor = (app.cursor + 1) % app.flat.length
       selectFileAtCursor(app)
       return true
-    case 'enter':
+    case 'open':
       activateCursor(app)
       return true
-    case ' ': {
+    case 'stage': {
       const node = app.flat[app.cursor]?.node
       if (node?.type === 'file') toggleFullStage(app, node.file)
       return true
@@ -461,11 +448,11 @@ function handleContentKey(app: App, renderer: CliRenderer, key: string): boolean
   const n = app.displayRowCount()
   const h = app.paneInnerHeight()
 
-  switch (key) {
-    case 'e':
+  switch (app.keys.action('diff', key)) {
+    case 'editor':
       void openEditor(app, renderer)
       return true
-    case 'tab':
+    case 'cycle_view':
       // Cycle DIFF → SPLIT → NORMAL → DIFF. Not persisted: sessions always
       // start in DIFF.
       app.viewMode = (app.viewMode + 1) % 3
@@ -473,11 +460,11 @@ function handleContentKey(app: App, renderer: CliRenderer, key: string): boolean
       app.contentScroll = 0
       app.selectionAnchor = -1
       return true
-    case 'shift+up':
+    case 'select_up':
       if (app.selectionAnchor < 0) app.selectionAnchor = app.contentCursor
       if (app.contentCursor > 0) app.contentCursor--
       break
-    case 'shift+down':
+    case 'select_down':
       if (app.selectionAnchor < 0) app.selectionAnchor = app.contentCursor
       if (app.contentCursor < n - 1) app.contentCursor++
       break
@@ -489,38 +476,35 @@ function handleContentKey(app: App, renderer: CliRenderer, key: string): boolean
       if (app.contentCursor < n - 1) app.contentCursor++
       app.selectionAnchor = -1
       break
-    case 'pgup':
-    case 'ctrl+u':
+    case 'page_up':
       // ctrl+u/d are the Mac-friendly aliases — PgUp/PgDn need fn-gymnastics on
       // most Apple keyboards.
       app.contentCursor = Math.max(0, app.contentCursor - Math.floor(h / 2))
       app.selectionAnchor = -1
       break
-    case 'pgdown':
-    case 'ctrl+d':
+    case 'page_down':
       app.contentCursor = Math.min(n - 1, app.contentCursor + Math.floor(h / 2))
       app.selectionAnchor = -1
       break
-    case 'h':
+    case 'next_hunk':
       // Next block of changed lines. Wraps, so it never becomes a dead key.
       app.jumpToHunk(1)
       return true
-    case 'H':
+    case 'prev_hunk':
       app.jumpToHunk(-1)
       return true
-    case 'home':
+    case 'top':
       app.contentCursor = 0
       app.selectionAnchor = -1
       break
-    case 'end':
-    case 'G':
+    case 'bottom':
       app.contentCursor = n - 1
       app.selectionAnchor = -1
       break
-    case ' ':
+    case 'stage':
       toggleStaged(app)
       return true
-    case 'enter':
+    case 'thread':
       openOrCreateThread(app)
       return true
     default:

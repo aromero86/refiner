@@ -117,8 +117,8 @@ component's source file. The agent fixes it and takes a new screenshot to check.
 - **Keyboard, Linux and macOS:** inside tmux, over SSH, or in your usual terminal.
 
 Four built-in themes (`t` previews them live), a configurable palette and syntax
-colors, your editor at the cursor's line (`e`) and lazygit (`g`) in a floating
-window.
+colors, [keys you can rebind](docs/configuration.md#keys), your editor at the cursor's
+line (`e`) and lazygit (`g`) in a floating window.
 
 <table>
   <tr>
@@ -175,7 +175,7 @@ The full list: [docs/keys.md](docs/keys.md), or `k` inside refiner.
 - [Threads and agents](docs/threads.md): the `.refiner/comments.json` format, the
   rules for agents, and the skills.
 - [UI review in the browser](docs/web.md): `refiner web`.
-- [Customize](docs/configuration.md): `config.toml`, themes, palette and languages.
+- [Customize](docs/configuration.md): `config.toml`, keys, themes, palette and languages.
 - [Install](docs/install.md): the compiled binary and its assets.
 
 Stack: Bun + [OpenTUI](https://opentui.com) (native Zig core). A port of
@@ -200,9 +200,9 @@ files without a final newline included. On top of that,
 `git apply --cached` accepts every patch and leaves the index exactly right. If you
 touch `src/diff.ts`, those tests are the contract.
 
-If you add a key in `src/dispatch.ts`, add it to `src/keymap.ts` too: that file is
-the only thing feeding the `k` overlay, so a key that isn't there is a key nobody
-will find.
+A new key is an action in `src/bindings.ts`, a row in `src/keymap.ts` (what `k` shows)
+and a line in `config.example.toml` and in both languages' configuration page.
+`test/bindings.test.ts` fails if any of them is missing.
 
 [`CLAUDE.md`](CLAUDE.md) holds the invariants you can't see from any single file
 (staging index spaces, OpenTUI quirks, how syntax highlighting lines up). Read it

@@ -468,14 +468,42 @@ The word "message" is not used anywhere.
 
 ## Keymap
 
-`src/keymap.ts` is the single source of truth for the `k` overlay. There is no
-footer: it cost a permanent row to repeat the same hints, so the keys moved behind
+**Handlers switch on actions, never on keys.** config.toml's `[keys.<context>]`
+tables can move every key but `⌃c`, so `src/bindings.ts` owns the defaults and the
+lookup: a handler asks `app.keys.action('diff', key)`, and anything that PRINTS a key
+(the hint rows, the header, a note) asks `app.keys.label()`. A key literal in either
+place is right until somebody rebinds it. The keys named in this document are the
+defaults.
+
+A context is a place that listens; `route()` decides who hears a key first, and the
+rule is that the most specific place wins — which is why the focused pane now goes
+BEFORE the globals (they share no key by default, so nothing moved). Three things in
+`resolveBindings` are deliberate. A key the user gives to one action is taken from the
+action of the SAME context that had it by default, never across contexts: `r` on a card
+and `r` globally are meant to coexist. The ways out of whatever owns the keyboard are
+`ESSENTIAL` and get their defaults back when left empty, or a box would only close with
+`⌃c`, losing the comment in it. And bare characters are refused in the `TYPING`
+contexts, where they would become impossible to type. Every rejected line is reported,
+in the `k` overlay as well as stderr, because stderr is behind the TUI. An overlay's
+`close` does not list the key that opened it: the handler asks the global context for
+that, so it follows a rebind.
+
+`config.example.toml` carries the same defaults, commented out under LIVE
+`[keys.*]` headers (uncommenting one line has to be enough, and under a commented
+header it would land in the previous table). `scripts/install.ts` copies that file to
+the config path when nothing is there (`scripts/seed-config.ts`, create-only).
+refiner itself still never writes config.toml.
+
+`src/keymap.ts` is the single source of truth for the `k` overlay; its rows name
+actions and take the keys from the live bindings. There is no footer: it cost a permanent row to repeat the same hints, so the keys moved behind
 `k` (aliased `?`) and the header advertises it. The diff pane's line readout rides
 its title row (see Layout). The tree deliberately has no counterpart: its cursor
 row is on screen already, so a `3/14` index only restated it.
 
-If you add a binding in `dispatch.ts`, add it to `keymap.ts` too — nothing else
-surfaces it, so an unlisted key is an undiscoverable key.
+A new binding is an action in `bindings.ts`, a row in `keymap.ts` — nothing else
+surfaces it, so an unlisted key is an undiscoverable key — and a line in
+`config.example.toml` and both `configuration` pages. `test/bindings.test.ts` checks
+all of them.
 
 `j`/`k` are deliberately not navigation aliases any more; `k` is the help key.
 

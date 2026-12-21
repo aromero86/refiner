@@ -345,7 +345,7 @@ export class Store {
     // Actionable part first: the banner is clipped to the pane, and the cause
     // (which repeats the path) is the least useful thing to keep.
     return new Error(
-      `refusing to overwrite ${where}: it could not be read; repair or move the file, then press r (${this.unreadable.message})`,
+      `refusing to overwrite ${where}: it could not be read; repair or move the file, then refresh, r by default (${this.unreadable.message})`,
     )
   }
 

@@ -90,16 +90,14 @@ export function closeCompose(app: App): void {
  */
 export function handleComposeKey(app: App, key: string): boolean {
   if (!app.compose) return false
-  switch (key) {
-    case 'esc':
+  switch (app.keys.action('compose', key)) {
+    case 'cancel':
       closeCompose(app)
       return true
     // Three accepted save keys. alt+enter is the advertised primary (it works
     // in zellij and wherever ctrl chords are taken); alt+s is the mnemonic
     // fallback; ctrl+s is kept for muscle memory.
-    case 'alt+enter':
-    case 'alt+s':
-    case 'ctrl+s':
+    case 'save':
       submitCompose(app)
       return true
     default:
@@ -261,15 +259,15 @@ export function openOrCreateThread(app: App): void {
 export function handleCardKey(app: App, key: string): boolean {
   const t = app.threadAtCursor()
   if (!t) return false
-  switch (key) {
-    case 'enter':
+  switch (app.keys.action('card', key)) {
+    case 'toggle':
       app.toggleExpanded(t.id)
       return true
-    case 'r':
+    case 'reply':
       if (!threadsWritable(app)) return true
       openCompose(app, { kind: 'reply', threadId: t.id, file: '', start: 0, end: 0, commentId: '' }, '')
       return true
-    case 'e': {
+    case 'edit': {
       if (!threadsWritable(app)) return true
       // The reviewer's own last word in the thread; an agent's comment is not
       // theirs to rewrite. Falls back to the last human comment for a store
@@ -289,7 +287,7 @@ export function handleCardKey(app: App, key: string): boolean {
       )
       return true
     }
-    case 'x': {
+    case 'resolve': {
       if (!threadsWritable(app)) return true
       const resolved = t.status === 'resolved'
       // Resolving folds the card to its one muted row; reopening leaves it
@@ -301,10 +299,10 @@ export function handleCardKey(app: App, key: string): boolean {
       save(app)
       return true
     }
-    case 'R':
+    case 'ask_claude':
       askClaude(app, t)
       return true
-    case 'D': {
+    case 'delete': {
       if (!threadsWritable(app)) return true
       const n = t.comments.length
       app.confirm = {
@@ -434,12 +432,16 @@ export function openThreadList(app: App): void {
 export function handleThreadListKey(app: App, key: string): boolean {
   const list = app.threadList
   if (!list) return false
-  switch (key) {
-    case 'esc':
-    case 'c':
+  const action = app.keys.action('thread_list', key)
+  switch (action) {
+    case 'close':
       app.threadList = null
       return true
-    case 'o': {
+    case null:
+      // The key that opened it closes it. Modal: everything else is swallowed.
+      if (app.keys.action('global', key) === 'threads') app.threadList = null
+      return true
+    case 'toggle_resolved': {
       // Keep the cursor on the same thread across the filter when it survives
       // it; otherwise the nearest one above.
       const before = threadListThreads(threadListEntries(app, list.openOnly))
@@ -461,20 +463,20 @@ export function handleThreadListKey(app: App, key: string): boolean {
   if (threads.length === 0) return true
   if (list.cursor >= threads.length) list.cursor = threads.length - 1
 
-  switch (key) {
+  switch (action) {
     case 'up':
       if (list.cursor > 0) list.cursor--
       return true
     case 'down':
       if (list.cursor < threads.length - 1) list.cursor++
       return true
-    case 'enter': {
+    case 'open': {
       const t = threads[list.cursor]
       app.threadList = null
       if (t) app.jumpToThread(t)
       return true
     }
-    case 'x': {
+    case 'resolve': {
       // Resolve or reopen without leaving the list. Same rule as on the card:
       // the card folds either way. Under `o` a resolved thread drops out of the
       // list, and the cursor stays put — on the next thread along.
@@ -488,12 +490,12 @@ export function handleThreadListKey(app: App, key: string): boolean {
       save(app)
       return true
     }
-    case 'R': {
+    case 'ask_claude': {
       const t = threads[list.cursor]
       if (t) askClaude(app, t)
       return true
     }
-    case 'D': {
+    case 'delete': {
       // The way to a thread whose lines are not on screen anywhere — its file
       // gone, or not listed in this mode. Asks, the same as `D` on the card.
       const t = threads[list.cursor]

@@ -26,7 +26,10 @@ The script replaces the assets directory instead of copying over it (otherwise i
 nests inside itself and drags along files from the previous build), renames the
 binary instead of writing over it (`ETXTBSY` if you are running it), checks
 that the sidecar is complete before and after copying, and runs `refiner --help`
-through the symlink to verify it. It never deletes what it did not create: a `refiner`
+through the symlink to verify it. If you have no `~/.config/refiner/config.toml`, it also
+leaves one with every setting and key commented out, ready to edit
+([Customize](configuration.md)); one that exists is never touched, and `--uninstall`
+leaves it in place. It never deletes what it did not create: a `refiner`
 that is a real file, or a symlink pointing somewhere else, is reported and the script stops
 (`--force` only repoints the symlink).
 

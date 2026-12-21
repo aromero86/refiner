@@ -1,6 +1,6 @@
 /**
  * Reads `~/.config/refiner/config.toml` once and hands back everything it holds:
- * the color palette and the editor settings.
+ * the color palette, the editor settings and the key bindings.
  *
  * Parsing lives here rather than in theme.ts so that file can stay about colors.
  * Everything is best-effort — a missing file gives defaults, a malformed one gives
@@ -18,6 +18,7 @@ import {
   type Theme,
   type ThemeOverrides,
 } from './theme.ts'
+import { defaultBindings, resolveBindings, type Bindings } from './bindings.ts'
 
 /**
  * How an editor wants a line number on its command line.
@@ -86,6 +87,8 @@ export interface Config {
    * under refiner. Off falls back to pressing `r`.
    */
   watch: boolean
+  /** The defaults with the file's `[keys.*]` tables on top; see bindings.ts. */
+  keys: Bindings
   warning?: string
 }
 
@@ -204,6 +207,7 @@ export function defaultConfig(): Config {
     shell: resolveShell(undefined),
     worktreeDir: DEFAULT_WORKTREE_DIR,
     watch: true,
+    keys: defaultBindings(),
   }
 }
 
@@ -270,6 +274,7 @@ export async function loadConfig(path = configPath()): Promise<Config> {
     shell: resolveShell(obj['shell']),
     worktreeDir: resolveWorktreeDir(obj['worktree_dir']),
     watch: typeof obj['watch'] === 'boolean' ? obj['watch'] : true,
+    keys: resolveBindings(obj['keys']),
   }
 }
 

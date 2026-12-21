@@ -3,20 +3,26 @@
 [English](../configuration.md)
 
 La configuración vive en `~/.config/refiner/config.toml` (o
-`$XDG_CONFIG_HOME/refiner/config.toml`). **Ese fichero no existe hasta que lo creas**
-— refiner nunca lo escribe, solo lo lee al arrancar. Sin él usa los defaults
+`$XDG_CONFIG_HOME/refiner/config.toml`). `bun run install-local`
+deja ahí uno con todo comentado, salvo que ya tengas el tuyo, que no toca nunca. refiner
+solo lo lee, al arrancar. Sin él usa los defaults
 (Gruvbox Dark, y `$VISUAL` / `$EDITOR` / `nvim` como editor), y los campos ausentes
 también caen a default, así que puedes poner solo lo que quieras cambiar.
 
 En el repo tienes [`config.example.toml`](../../config.example.toml) con **todas** las
-claves comentadas y sus valores por defecto:
+claves comentadas y sus valores por defecto. Para copiarlo a mano:
 
 ```bash
 mkdir -p ~/.config/refiner
-cp config.example.toml ~/.config/refiner/config.toml
+cp -n config.example.toml ~/.config/refiner/config.toml
 ```
 
 `refiner --help` te imprime la ruta exacta que está usando.
+
+Este fichero es **tuyo**: tus teclas, tu tema y tu editor, en todos los repos. Lo que
+necesita un **proyecto** (cómo se preparan sus worktrees) va en el `refiner.toml` que se
+commitea en ese repo, y está en [Uso](uso.md). No se mezclan: un repo no puede cambiar tus
+teclas.
 
 ## Referencia
 
@@ -98,6 +104,200 @@ no una tabla entera. Los grupos que trae por defecto son `keyword`, `conditional
 
 Vale cualquier string, emoji incluido: el ancho se mide en celdas y se rellena, así
 que un emoji de 2 celdas no descuadra los nombres.
+
+## Teclas
+
+Se pueden cambiar todas: una sección por sitio donde se escucha y una línea por acción.
+El valor es una tecla o una lista de teclas:
+
+```toml
+[keys.global]
+refresh = "f5"
+serie   = []                    # sin tecla
+
+[keys.diff]
+down = ["down", "j"]
+up   = ["up", "k"]
+```
+
+- **Nombrar una acción reemplaza sus teclas.** Si quieres conservar las de siempre,
+  déjalas en la lista. La primera es la que enseña la interfaz.
+- **Cómo se escribe una tecla:** el carácter tal cual (`"g"`, `"G"`, `"?"`, `"["`) o un
+  nombre: `up`, `down`, `left`, `right`, `home`, `end`, `pgup`, `pgdown`, `enter`,
+  `esc`, `tab`, `space`, `backspace`, `delete`, `insert`, `f1` a `f12`. Los
+  modificadores van delante: `ctrl+p`, `alt+enter`, `shift+up`.
+- **Gana el sitio más concreto:** una tarjeta antes que el diff, y el diff o el árbol
+  antes que `[keys.global]`. En el ejemplo, `k` sube en el diff y sigue abriendo la ayuda
+  desde el árbol; `?` la abre desde los dos, así que es la que enseña la cabecera.
+- **Dentro de una sección gana tu tecla:** la acción que la tenía de serie la pierde. Si
+  con eso una acción se queda sin tecla, refiner te lo dice.
+- **Donde se escribe** (`compose`, `finder`, `worktree_name`, `claude`) no vale un
+  carácter suelto: tiene que llevar `ctrl` o `alt`, o ser una tecla con nombre.
+- **Dos cosas son fijas:** `ctrl+c` siempre sale (dentro de Claude es de Claude), y lo que
+  cierra una caja no puede quedarse sin tecla.
+
+Una línea que refiner no pueda usar se ignora sin afectar a las demás. Lo dice por stderr
+y arriba del todo en la ayuda (`k`), que enseña siempre las teclas que tienes de verdad.
+Los cambios valen la próxima vez que abras refiner.
+
+Hay combinaciones que no pasan de la terminal: muchas mandan `ctrl+i` como `tab`,
+`ctrl+m` como `enter` y `ctrl+[` como `esc`, y no distinguen `ctrl+shift+p` de
+`ctrl+p`. tmux, zellij y el gestor de ventanas también se quedan algunas.
+
+Estos son los defaults. Lo que hace cada acción, en detalle, está en
+[Teclas](teclas.md). El overlay de navegador de `refiner web` tiene sus propias teclas,
+que no se pueden cambiar.
+
+**`[keys.global]`**: en cualquier sitio fuera de un overlay o de Claude
+
+| Acción | Default | Qué hace |
+|---|---|---|
+| `help` | `k` `?` | La ayuda de teclas |
+| `quit` | `q` `esc` | Salir, preguntando antes |
+| `refresh` | `r` | Releer git y los threads |
+| `focus_left` | `left` | Foco al árbol |
+| `focus_right` | `right` | Foco al diff |
+| `toggle_tree` | `b` | Esconder el árbol mientras el diff tiene el foco |
+| `narrow_tree` | `[` | Estrechar el árbol |
+| `widen_tree` | `]` | Ensanchar el árbol |
+| `find_file` | `p` `ctrl+p` | Buscador de ficheros |
+| `threads` | `c` | Lista de threads |
+| `next_thread` | `n` | Thread siguiente |
+| `prev_thread` | `N` | Thread anterior |
+| `toggle_cards` | `z` | Abrir o plegar todas las tarjetas del fichero |
+| `worktree_panel` | `w` | Mostrar u ocultar el panel de worktrees |
+| `worktree_menu` | `W` | Menú de worktrees |
+| `prev_worktree` | `ctrl+up` | Worktree anterior |
+| `next_worktree` | `ctrl+down` | Worktree siguiente |
+| `claude` | `ctrl+space` | Entrar en el Claude de este worktree |
+| `claude_window` | `a` | Claude en una terminal nueva |
+| `shell_window` | `T` | Una shell en una terminal nueva |
+| `lazygit` | `g` | Abrir lazygit |
+| `serie` | `s` | Abrir serie |
+| `themes` | `t` | Selector de temas |
+
+**`[keys.tree]`**: el árbol de ficheros
+
+| Acción | Default | Qué hace |
+|---|---|---|
+| `up` | `up` | Subir |
+| `down` | `down` | Bajar |
+| `open` | `enter` | Abrir una carpeta, o ir al diff |
+| `stage` | `space` | Stage / unstage del fichero entero |
+| `toggle_mode` | `tab` | CHANGES ↔ ALL |
+
+**`[keys.diff]`**: el diff
+
+| Acción | Default | Qué hace |
+|---|---|---|
+| `up` | `up` | Subir |
+| `down` | `down` | Bajar |
+| `select_up` | `shift+up` | Extender la selección hacia arriba |
+| `select_down` | `shift+down` | Extender la selección hacia abajo |
+| `page_up` | `pgup` `ctrl+u` | Media página arriba |
+| `page_down` | `pgdown` `ctrl+d` | Media página abajo |
+| `top` | `home` | Primera fila |
+| `bottom` | `end` `G` | Última fila |
+| `next_hunk` | `h` | Hunk siguiente |
+| `prev_hunk` | `H` | Hunk anterior |
+| `stage` | `space` | Stage / unstage de la línea o la selección |
+| `thread` | `enter` | Abrir o empezar un thread |
+| `cycle_view` | `tab` | DIFF → SPLIT → NORMAL |
+| `editor` | `e` | Abrir tu editor en la línea |
+
+**`[keys.card]`**: el cursor sobre la tarjeta de un thread
+
+| Acción | Default | Qué hace |
+|---|---|---|
+| `toggle` | `enter` | Abrir o plegar la tarjeta |
+| `reply` | `r` | Responder |
+| `edit` | `e` | Editar tu último comentario |
+| `resolve` | `x` | Resolver o reabrir |
+| `delete` | `D` | Borrar el thread, preguntando antes |
+| `ask_claude` | `R` | Que lo responda Claude |
+
+**`[keys.compose]`**: escribiendo un comentario
+
+| Acción | Default | Qué hace |
+|---|---|---|
+| `save` | `alt+enter` `alt+s` `ctrl+s` | Guardar el comentario |
+| `cancel` | `esc` | Cancelar |
+
+**`[keys.thread_list]`**: la lista de threads
+
+| Acción | Default | Qué hace |
+|---|---|---|
+| `up` | `up` | Subir |
+| `down` | `down` | Bajar |
+| `open` | `enter` | Ir al thread |
+| `resolve` | `x` | Resolver o reabrir |
+| `delete` | `D` | Borrar, preguntando antes |
+| `ask_claude` | `R` | Que lo responda Claude |
+| `toggle_resolved` | `o` | Ocultar o mostrar los resueltos |
+| `close` | `esc` | Cerrar |
+
+**`[keys.finder]`**: el buscador de ficheros
+
+| Acción | Default | Qué hace |
+|---|---|---|
+| `up` | `up` `ctrl+p` | Subir |
+| `down` | `down` `ctrl+n` | Bajar |
+| `open` | `enter` | Abrir el fichero |
+| `close` | `esc` | Cerrar |
+
+**`[keys.worktree_menu]`**: el menú de worktrees
+
+| Acción | Default | Qué hace |
+|---|---|---|
+| `up` | `up` | Subir |
+| `down` | `down` | Bajar |
+| `switch` | `enter` | Cambiar a él |
+| `new` | `n` | Crear uno |
+| `delete` | `D` | Borrarlo |
+| `clean_merged` | `C` | Borrar los mergeados limpios |
+| `close` | `esc` `q` | Cerrar |
+
+**`[keys.worktree_name]`**: el nombre de un worktree nuevo
+
+| Acción | Default | Qué hace |
+|---|---|---|
+| `create` | `enter` | Crearlo |
+| `cancel` | `esc` | Cancelar |
+
+**`[keys.claude]`**: dentro de Claude
+
+| Acción | Default | Qué hace |
+|---|---|---|
+| `leave` | `ctrl+space` | Volver a los ficheros |
+| `prev_worktree` | `ctrl+up` | Worktree anterior |
+| `next_worktree` | `ctrl+down` | Worktree siguiente |
+
+**`[keys.help]`**: la ayuda
+
+| Acción | Default | Qué hace |
+|---|---|---|
+| `up` | `up` | Subir |
+| `down` | `down` | Bajar |
+| `page_up` | `pgup` `ctrl+u` | Página arriba |
+| `page_down` | `pgdown` `ctrl+d` | Página abajo |
+| `top` | `home` | Volver arriba |
+| `close` | `esc` `q` | Cerrar |
+
+**`[keys.themes]`**: el selector de temas
+
+| Acción | Default | Qué hace |
+|---|---|---|
+| `up` | `up` | Probar el anterior |
+| `down` | `down` | Probar el siguiente |
+| `keep` | `enter` | Quedárselo |
+| `cancel` | `esc` `q` | Volver al que había |
+
+**`[keys.confirm]`**: las preguntas de sí o no
+
+| Acción | Default | Qué hace |
+|---|---|---|
+| `yes` | `y` `enter` | Sí |
+| `no` | `n` `esc` `q` | No |
 
 ## Temas
 

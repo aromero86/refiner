@@ -31,7 +31,8 @@ import { App, fileModeLabel, Focus, ViewMode, viewModeLabel, type WorktreePicker
 import { worktreeName } from './worktrees.ts'
 import { creationPreview } from './worktree-ui.ts'
 import { BUILTIN_THEMES } from './theme.ts'
-import { KEYMAP } from './keymap.ts'
+import { keymap, pairLabel } from './keymap.ts'
+import { keyLabel, type Bindings, type KeyAction, type KeyContext } from './bindings.ts'
 import type { StoredThread } from './comments.ts'
 import { LineKind } from './diff.ts'
 import { refreshFinder } from './finder.ts'
@@ -566,12 +567,9 @@ export class View {
     }
     if (unread > 0) right.push(chunk(`${unread} new ${unread === 1 ? 'reply' : 'replies'}`, { fg: S.palette.accent, bold: true }), chunk(' · ', S.dim))
     if (answering > 0) right.push(chunk(`${answering} answering`, { fg: S.palette.focus, bold: true }), chunk(' · ', S.dim))
-    right.push(
-      chunk(counts, S.text),
-      chunk('  ', S.dim),
-      chunk('k', S.hotkey),
-      chunk(' keys', S.dim),
-    )
+    right.push(chunk(counts, S.text))
+    const helpKey = app.keys.label('global', 'help')
+    if (helpKey !== '') right.push(chunk('  ', S.dim), chunk(helpKey, S.hotkey), chunk(' keys', S.dim))
 
     // Only the header's own left/right padding is inside the row.
     const contentW = Math.max(1, app.width - PANE_PAD_W)
@@ -661,12 +659,10 @@ export class View {
       chunk(' · ', S.dim),
       chunk(app.branch || app.repoName, S.mode),
     ]
-    const right: TextChunk[] = [
-      chunk('ctrl+space', S.hotkey),
-      chunk(' files · ', S.dim),
-      chunk('ctrl+↑↓', S.hotkey),
-      chunk(' worktrees', S.dim),
-    ]
+    const right = hints(app.keys, 'claude', [
+      ['leave', 'files'],
+      [['prev_worktree', 'next_worktree'], 'worktrees'],
+    ])
     return rowsToStyledText([pinRight(left, right, w)])
   }
 
@@ -1117,10 +1113,10 @@ export class View {
       return clampRow(
         [
           ...bar,
-          chunk('alt+enter', S.hotkey),
-          chunk(' save (⌃s too) · ', S.dim),
-          chunk('esc', S.hotkey),
-          chunk(' cancel', S.dim),
+          ...hints(app.keys, 'compose', [
+            ['save', 'save'],
+            ['cancel', 'cancel'],
+          ]),
         ],
         w,
       )
@@ -1258,21 +1254,19 @@ export class View {
       rows.push([])
       rows.push([chunk(truncate('⚠ ' + confirm.warning, maxW), { ...S.del, bold: true })])
     }
-    rows.push(
-      [],
-      [
-        chunk('y', S.hotkey),
-        chunk(' or ', S.dim),
-        chunk('enter', S.hotkey),
-        chunk('  ' + confirm.yes.padEnd(pad), S.text),
-      ],
-      [
-        chunk('n', S.hotkey),
-        chunk(' or ', S.dim),
-        chunk('esc', S.hotkey),
-        chunk('    ' + confirm.no.padEnd(pad), S.text),
-      ],
-    )
+    const answers = ([['yes', confirm.yes], ['no', confirm.no]] as const).map(([action, text]) => {
+      const keys: TextChunk[] = []
+      for (const k of app.keys.keysFor('confirm', action).slice(0, 2)) {
+        if (keys.length > 0) keys.push(chunk(' or ', S.dim))
+        keys.push(chunk(keyLabel(k), S.hotkey))
+      }
+      return { keys, text }
+    })
+    const answerW = Math.max(...answers.map((a) => chunksWidth(a.keys)))
+    rows.push([])
+    for (const { keys, text } of answers) {
+      rows.push([...keys, chunk(' '.repeat(answerW - chunksWidth(keys) + 2) + text.padEnd(pad), S.text)])
+    }
 
     const innerW = Math.max(...rows.map(chunksWidth))
     const outerW = Math.min(app.width, innerW + 6)
@@ -1305,11 +1299,21 @@ export class View {
     const bodyH = Math.max(4, Math.min(app.height - OVERLAY_CHROME_H - 3, 32))
 
     // One key column wide enough for every binding, so the descriptions line up.
-    const keyW = Math.max(...KEYMAP.flatMap((sec) => sec.bindings.map((b) => textWidth(b.keys))))
+    const sections = keymap(app.keys)
+    const keyW = Math.max(...sections.flatMap((sec) => sec.bindings.map((b) => textWidth(b.keys))))
     const descW = Math.max(1, innerW - keyW - 2)
 
     const lines: TextChunk[][] = []
-    KEYMAP.forEach((section, i) => {
+    // First, because whoever wrote the bad line opens this to see why the key
+    // does nothing, and stderr is behind the TUI until it quits.
+    if (app.keys.problems.length > 0) {
+      lines.push([chunk('Ignored in config.toml', { ...S.del, bold: true })])
+      for (const p of app.keys.problems) {
+        for (const l of wrapLine(p, innerW - 2)) lines.push([chunk('  '), chunk(l, S.text)])
+      }
+      lines.push([])
+    }
+    sections.forEach((section, i) => {
       if (i > 0) lines.push([])
       lines.push([chunk(section.title, { ...S.appName, fg: S.palette.accent })])
       for (const b of section.bindings) {
@@ -1337,12 +1341,9 @@ export class View {
     }
 
     const rows: TextChunk[][] = [[chunk('Keys', S.appName)], [], ...body, []]
-    const hint: TextChunk[] = []
-    if (maxScroll > 0) {
-      hint.push(chunk('↑↓', S.hotkey), chunk(' scroll · ', S.dim))
-    }
-    hint.push(chunk('esc', S.hotkey), chunk(' or ', S.dim), chunk('k', S.hotkey), chunk(' close', S.dim))
-    rows.push(hint)
+    rows.push(
+      hints(app.keys, 'help', [...(maxScroll > 0 ? ([[['up', 'down'], 'scroll']] as const) : []), ['close', 'close']]),
+    )
 
     this.helpText.content = rowsToStyledText(rows)
     const totalH = Math.min(app.height, rows.length + OVERLAY_CHROME_H)
@@ -1387,14 +1388,13 @@ export class View {
     })
 
     rows.push([])
-    rows.push([
-      chunk('↑↓', S.hotkey),
-      chunk(' preview · ', S.dim),
-      chunk('enter', S.hotkey),
-      chunk(' keep · ', S.dim),
-      chunk('esc', S.hotkey),
-      chunk(' revert', S.dim),
-    ])
+    rows.push(
+      hints(app.keys, 'themes', [
+        [['up', 'down'], 'preview'],
+        ['keep', 'keep'],
+        ['cancel', 'revert'],
+      ]),
+    )
 
     const innerW = Math.max(...rows.map(chunksWidth))
     const outerW = Math.min(app.width, innerW + 6)
@@ -1444,7 +1444,10 @@ export class View {
     foot.push(p.note !== '' ? clampRow([chunk(p.note, S.hotkey)], rowW) : [])
     foot.push(
       clampRow(
-        [chunk('enter', S.hotkey), chunk(' create and switch · ', S.dim), chunk('esc', S.hotkey), chunk(' cancel', S.dim)],
+        hints(app.keys, 'worktree_name', [
+          ['create', 'create and switch'],
+          ['cancel', 'cancel'],
+        ]),
         rowW,
       ),
     )
@@ -1483,18 +1486,13 @@ export class View {
     }
     foot.push(
       clampRow(
-        [
-          chunk('enter', S.hotkey),
-          chunk(' switch · ', S.dim),
-          chunk('n', S.hotkey),
-          chunk(' new · ', S.dim),
-          chunk('D', S.hotkey),
-          chunk(' delete · ', S.dim),
-          chunk('C', S.hotkey),
-          chunk(' clean merged · ', S.dim),
-          chunk('esc', S.hotkey),
-          chunk(' close', S.dim),
-        ],
+        hints(app.keys, 'worktree_menu', [
+          ['switch', 'switch'],
+          ['new', 'new'],
+          ['delete', 'delete'],
+          ['clean_merged', 'clean merged'],
+          ['close', 'close'],
+        ]),
         rowW,
       ),
     )
@@ -1534,11 +1532,13 @@ export class View {
     rows.push([])
 
     if (threads.length === 0) {
+      const showAll = app.keys.label('thread_list', 'toggle_resolved')
+      const comment = app.keys.label('diff', 'thread')
       rows.push([
         chunk(
           list.openOnly && resolved > 0
-            ? 'Every thread is resolved. o shows them.'
-            : 'No threads yet. Select lines in the diff and press enter.',
+            ? `Every thread is resolved.${showAll === '' ? '' : ` ${showAll} shows them.`}`
+            : `No threads yet.${comment === '' ? '' : ` Select lines in the diff and press ${comment}.`}`,
           S.dim,
         ),
       ])
@@ -1568,22 +1568,17 @@ export class View {
       }
     }
     rows.push([])
-    rows.push([
-      chunk('↑↓', S.hotkey),
-      chunk(' navigate · ', S.dim),
-      chunk('enter', S.hotkey),
-      chunk(' go to thread · ', S.dim),
-      chunk('x', S.hotkey),
-      chunk(' resolve / reopen · ', S.dim),
-      chunk('D', S.hotkey),
-      chunk(' delete · ', S.dim),
-      chunk('R', S.hotkey),
-      chunk(' ask Claude · ', S.dim),
-      chunk('o', S.hotkey),
-      chunk(list.openOnly ? ' show all · ' : ' open only · ', S.dim),
-      chunk('esc', S.hotkey),
-      chunk(' close', S.dim),
-    ])
+    rows.push(
+      hints(app.keys, 'thread_list', [
+        [['up', 'down'], 'navigate'],
+        ['open', 'go to thread'],
+        ['resolve', 'resolve / reopen'],
+        ['delete', 'delete'],
+        ['ask_claude', 'ask Claude'],
+        ['toggle_resolved', list.openOnly ? 'show all' : 'open only'],
+        ['close', 'close'],
+      ]),
+    )
 
     this.listText.content = rowsToStyledText(rows)
     const outerW = contentW + 2
@@ -1681,14 +1676,13 @@ export class View {
         shown++
       }
     }
-    rows.push([
-      chunk('↑↓', S.hotkey),
-      chunk(' navigate · ', S.dim),
-      chunk('enter', S.hotkey),
-      chunk(' open · ', S.dim),
-      chunk('esc', S.hotkey),
-      chunk(' close', S.dim),
-    ])
+    rows.push(
+      hints(app.keys, 'finder', [
+        [['up', 'down'], 'navigate'],
+        ['open', 'open'],
+        ['close', 'close'],
+      ]),
+    )
 
     this.finderText.content = rowsToStyledText(rows)
     // +1 title row, +1 input row, plus the border/padding chrome.
@@ -1763,6 +1757,26 @@ function truncateChunkList(chunks: TextChunk[], w: number): TextChunk[] {
 }
 
 /** Truncate to `w` without padding — for rows that need no background fill. */
+/**
+ * A `key what · key what` row, off the live bindings: a rebound key shows as
+ * bound, and an action left without one drops out. A pair shares one entry.
+ */
+function hints<C extends KeyContext>(
+  keys: Bindings,
+  ctx: C,
+  items: readonly (readonly [KeyAction<C> | readonly KeyAction<C>[], string])[],
+): TextChunk[] {
+  const out: TextChunk[] = []
+  for (const [actions, what] of items) {
+    const list = (typeof actions === 'string' ? [actions] : actions) as readonly KeyAction<C>[]
+    const shown = pairLabel(list.map((a) => keys.label(ctx, a)))
+    if (shown === '') continue
+    if (out.length > 0) out.push(chunk(' · ', S.dim))
+    out.push(chunk(shown, S.hotkey), chunk(` ${what}`, S.dim))
+  }
+  return out
+}
+
 function clampRow(row: TextChunk[], w: number): TextChunk[] {
   return chunksWidth(row) > w ? truncateChunkList(row, w) : row
 }

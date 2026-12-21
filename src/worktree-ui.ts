@@ -212,11 +212,11 @@ export function handleWorktreeKey(app: App, key: string): boolean {
   const p = app.worktreePicker
   if (!p) return false
   if (p.naming) {
-    switch (key) {
-      case 'enter':
+    switch (app.keys.action('worktree_name', key)) {
+      case 'create':
         if (!p.busy) void createWorktree(app)
         return true
-      case 'esc':
+      case 'cancel':
         p.naming = false
         p.note = ''
         return true
@@ -226,16 +226,9 @@ export function handleWorktreeKey(app: App, key: string): boolean {
     }
   }
   const n = p.rows.length
-  switch (key) {
-    case 'esc':
-    case 'W':
-    case 'q':
+  switch (app.keys.action('worktree_menu', key)) {
+    case 'close':
       closeWorktreeMenu(app)
-      return true
-    case 'ctrl+up':
-    case 'ctrl+down':
-      closeWorktreeMenu(app)
-      void stepWorktree(app, key === 'ctrl+up' ? -1 : 1)
       return true
     case 'up':
       if (n > 0) p.cursor = (p.cursor - 1 + n) % n
@@ -243,32 +236,46 @@ export function handleWorktreeKey(app: App, key: string): boolean {
     case 'down':
       if (n > 0) p.cursor = (p.cursor + 1) % n
       return true
-    case 'enter': {
+    case 'switch': {
       if (p.busy) return true
       const row = p.rows[p.cursor]
       if (!row) return true
       if (row.wt.prunable) {
-        p.note = 'its directory is gone — D prunes the entry'
+        const del = app.keys.label('worktree_menu', 'delete')
+        p.note = `its directory is gone${del === '' ? '' : ` — ${del} prunes the entry`}`
         return true
       }
       closeWorktreeMenu(app)
       if (row.wt.path !== app.root) void switchWorktree(app, row.wt.path)
       return true
     }
-    case 'n':
+    case 'new':
       if (p.busy) return true
       p.naming = true
       p.note = ''
       app.inputs.setWorktreeNameValue('')
       return true
-    case 'D':
+    case 'delete':
       if (!p.busy) askRemoveOne(app)
       return true
-    case 'C':
+    case 'clean_merged':
       if (!p.busy) askCleanup(app)
       return true
     default:
-      // Modal: nothing behind the menu hears a key while it is open.
+      break
+  }
+  // Three globals keep working over the menu: its own key closes it, and the
+  // steps go to the next worktree. Nothing else behind it hears a key.
+  switch (app.keys.action('global', key)) {
+    case 'worktree_menu':
+      closeWorktreeMenu(app)
+      return true
+    case 'prev_worktree':
+    case 'next_worktree':
+      closeWorktreeMenu(app)
+      void stepWorktree(app, app.keys.action('global', key) === 'prev_worktree' ? -1 : 1)
+      return true
+    default:
       return true
   }
 }

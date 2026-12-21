@@ -11,6 +11,11 @@ Como no hay tags todavía, cada versión lista los commits que la componen.
 
 ### Añadido
 
+- **Teclas configurables**: todas, en secciones `[keys.*]` de `config.toml`, con una o
+  varias teclas por acción. La ayuda (`k`) y las pistas de la interfaz enseñan las que
+  tengas puestas, y lo que esté mal escrito sale arriba en la ayuda.
+- **`install-local` deja un `config.toml`** con todo comentado si no tienes uno; el que
+  exista no se toca.
 - **Una terminal en el worktree (`T`)**: abre una ventana nueva con tu shell en el
   worktree actual, independiente de refiner. `shell` en `config.toml` cambia lo que
   ejecuta; `terminal`, dónde.

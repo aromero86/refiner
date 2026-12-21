@@ -115,7 +115,7 @@ componente. El agente lo resuelve y vuelve a fotografiarlo para comprobarlo.
 - **Teclado, Linux y macOS:** dentro de tmux, por SSH o en tu terminal de siempre.
 
 Cuatro temas de serie (`t` los prueba en vivo), paleta y sintaxis configurables,
-tu editor en la línea del cursor (`e`) y lazygit (`g`) en una ventana flotante.
+[teclas que puedes cambiar](docs/es/configuracion.md#teclas), tu editor en la línea del cursor (`e`) y lazygit (`g`) en una ventana flotante.
 
 <table>
   <tr>
@@ -172,7 +172,7 @@ La lista completa: [docs/es/teclas.md](docs/es/teclas.md), o `k` dentro de refin
 - [Threads y agentes](docs/es/threads.md): el formato de `.refiner/comments.json`, las
   reglas para agentes y las skills.
 - [Review en el navegador](docs/es/web.md): `refiner web`.
-- [Personalizar](docs/es/configuracion.md): `config.toml`, temas, paleta y lenguajes.
+- [Personalizar](docs/es/configuracion.md): `config.toml`, teclas, temas, paleta y lenguajes.
 - [Instalar](docs/es/instalacion.md): el binario compilado y sus assets.
 
 Stack: Bun + [OpenTUI](https://opentui.com) (núcleo nativo en Zig). Port de
@@ -197,9 +197,9 @@ selección, incluyendo ficheros sin newline final. Además
 `git apply --cached` acepta cada patch y que el índice queda exacto. Si tocas
 `src/diff.ts`, esos tests son el contrato.
 
-Si añades una tecla en `src/dispatch.ts`, añádela también a `src/keymap.ts`: ese
-fichero es lo único que alimenta el overlay de `k`, así que una tecla que no esté ahí
-es una tecla que nadie va a descubrir.
+Una tecla nueva es una acción en `src/bindings.ts`, una fila en `src/keymap.ts` (lo que
+enseña `k`) y una línea en `config.example.toml` y en la página de configuración de los
+dos idiomas. `test/bindings.test.ts` falla si falta alguna.
 
 [`CLAUDE.md`](CLAUDE.md) recoge los invariantes que no se ven leyendo un fichero
 suelto (espacios de índices del staging, quirks de OpenTUI, cómo se alinea el syntax

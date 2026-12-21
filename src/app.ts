@@ -70,6 +70,7 @@ import {
   type ThemeOverrides,
 } from './theme.ts'
 import { applyTheme } from './styles.ts'
+import { defaultBindings, type Bindings } from './bindings.ts'
 import { buildLayout, type DisplayRow, type Layout } from './rows.ts'
 
 export enum Focus {
@@ -673,6 +674,8 @@ export class App {
   author = 'anon'
   /** Which editor `e` launches, and how it takes a line number. */
   editor: EditorConfig = defaultConfig().editor
+  /** What each key does, config.toml's `[keys.*]` included. Read once at startup. */
+  keys: Bindings = defaultBindings()
   /** How big the floating window for `e` and `g` should be. */
   popup: PopupConfig = defaultConfig().popup
   /** Glyphs for the file tree. */

@@ -1,10 +1,14 @@
 # refiner — configuración de ejemplo
 #
-# Copia esto a ~/.config/refiner/config.toml (o a $XDG_CONFIG_HOME/refiner/config.toml)
-# y descomenta lo que quieras cambiar:
+# `bun run install-local` deja una copia en ~/.config/refiner/config.toml (o en
+# $XDG_CONFIG_HOME/refiner/config.toml) si no tienes ya una. Descomenta lo que quieras
+# cambiar. Para copiarlo a mano:
 #
 #     mkdir -p ~/.config/refiner
-#     cp config.example.toml ~/.config/refiner/config.toml
+#     cp -n config.example.toml ~/.config/refiner/config.toml
+#
+# Es tu configuración, para todos los repos. La de un proyecto concreto (preparar sus
+# worktrees) va en el refiner.toml de ese repo, y desde ahí no se cambian teclas.
 #
 # Todo es opcional. Los valores que ves comentados SON los defaults, así que este
 # fichero entero comentado se comporta exactamente igual que no tenerlo. refiner
@@ -169,3 +173,158 @@
 # [icons]
 # folder_open   = ""
 # folder_closed = ""
+
+
+# ----------------------------------------------------------------------- teclas
+# Cada tecla de refiner se puede cambiar. Una sección por sitio donde se escucha,
+# una línea por acción; el valor es una tecla o una lista de teclas:
+#
+#     refresh = "f5"
+#     down    = ["down", "j"]
+#     serie   = []              # sin tecla
+#
+# Nombrar una acción REEMPLAZA sus teclas: si quieres conservar las de siempre,
+# déjalas en la lista. La primera es la que enseña la interfaz.
+#
+#   Cómo se escriben: el carácter tal cual ("g", "G", "?", "[") o el nombre: up,
+#   down, left, right, home, end, pgup, pgdown, enter, esc, tab, space, backspace,
+#   delete, insert, f1…f12. Delante, ctrl+, alt+ o shift+ ("ctrl+p", "shift+up").
+#
+#   Quién gana: el sitio más concreto. Una tarjeta antes que el diff, y el diff o el
+#   árbol antes que [keys.global]. Dentro de una sección, la tecla que des a una
+#   acción se le quita a la que la tuviera de serie.
+#
+#   Los que tienen texto (compose, finder, worktree_name, claude) no aceptan
+#   caracteres sueltos: ahí se escribe. ctrl+c siempre sale, y no se puede cambiar.
+#
+# Lo que esté mal se ignora y se dice arriba del todo en la ayuda (`k`), que enseña
+# siempre las teclas que tienes puestas. Los cambios valen al volver a abrir refiner.
+#
+# Las cabeceras [keys.…] van sin comentar para que baste con descomentar la línea de
+# la acción. Este bloque va al final del fichero: en TOML, lo que escribas debajo de
+# una cabecera pertenece a ella.
+
+# En cualquier sitio, salvo dentro de un overlay o de Claude.
+[keys.global]
+# help           = ["k", "?"]
+# quit           = ["q", "esc"]      # pregunta antes
+# refresh        = "r"
+# focus_left     = "left"            # el árbol
+# focus_right    = "right"           # el diff
+# toggle_tree    = "b"               # esconder el árbol mientras lees el diff
+# narrow_tree    = "["
+# widen_tree     = "]"
+# find_file      = ["p", "ctrl+p"]
+# threads        = "c"               # la lista de threads
+# next_thread    = "n"
+# prev_thread    = "N"
+# toggle_cards   = "z"               # abrir o plegar todas las tarjetas del fichero
+# worktree_panel = "w"
+# worktree_menu  = "W"
+# prev_worktree  = "ctrl+up"
+# next_worktree  = "ctrl+down"
+# claude         = "ctrl+space"      # entrar en Claude; para salir, keys.claude.leave
+# claude_window  = "a"               # Claude en una terminal nueva
+# shell_window   = "T"               # una shell en una terminal nueva
+# lazygit        = "g"
+# serie          = "s"
+# themes         = "t"
+
+# El árbol de ficheros.
+[keys.tree]
+# up          = "up"
+# down        = "down"
+# open        = "enter"
+# stage       = "space"              # el fichero entero
+# toggle_mode = "tab"                # CHANGES ↔ ALL
+
+# El diff.
+[keys.diff]
+# up          = "up"
+# down        = "down"
+# select_up   = "shift+up"
+# select_down = "shift+down"
+# page_up     = ["pgup", "ctrl+u"]
+# page_down   = ["pgdown", "ctrl+d"]
+# top         = "home"
+# bottom      = ["end", "G"]
+# next_hunk   = "h"
+# prev_hunk   = "H"
+# stage       = "space"              # la línea o la selección
+# thread      = "enter"              # comentar
+# cycle_view  = "tab"                # DIFF → SPLIT → NORMAL
+# editor      = "e"
+
+# Con el cursor sobre la tarjeta de un thread.
+[keys.card]
+# toggle     = "enter"
+# reply      = "r"
+# edit       = "e"
+# resolve    = "x"
+# delete     = "D"                   # pregunta antes
+# ask_claude = "R"
+
+# Escribiendo un comentario.
+[keys.compose]
+# save   = ["alt+enter", "alt+s", "ctrl+s"]
+# cancel = "esc"
+
+# La lista de threads. La tecla que la abre también la cierra.
+[keys.thread_list]
+# up              = "up"
+# down            = "down"
+# open            = "enter"
+# resolve         = "x"
+# delete          = "D"
+# ask_claude      = "R"
+# toggle_resolved = "o"
+# close           = "esc"
+
+# El buscador de ficheros.
+[keys.finder]
+# up    = ["up", "ctrl+p"]
+# down  = ["down", "ctrl+n"]
+# open  = "enter"
+# close = "esc"
+
+# El menú de worktrees. La tecla que lo abre también lo cierra.
+[keys.worktree_menu]
+# up           = "up"
+# down         = "down"
+# switch       = "enter"
+# new          = "n"
+# delete       = "D"
+# clean_merged = "C"
+# close        = ["esc", "q"]
+
+# El nombre de un worktree nuevo.
+[keys.worktree_name]
+# create = "enter"
+# cancel = "esc"
+
+# Dentro de Claude: todas las demás teclas son suyas.
+[keys.claude]
+# leave         = "ctrl+space"
+# prev_worktree = "ctrl+up"
+# next_worktree = "ctrl+down"
+
+# La ayuda. La tecla que la abre también la cierra.
+[keys.help]
+# up        = "up"
+# down      = "down"
+# page_up   = ["pgup", "ctrl+u"]
+# page_down = ["pgdown", "ctrl+d"]
+# top       = "home"
+# close     = ["esc", "q"]
+
+# El selector de temas. La tecla que lo abre también lo cancela.
+[keys.themes]
+# up     = "up"
+# down   = "down"
+# keep   = "enter"
+# cancel = ["esc", "q"]
+
+# Las preguntas de sí o no.
+[keys.confirm]
+# yes = ["y", "enter"]
+# no  = ["n", "esc", "q"]

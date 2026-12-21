@@ -17,6 +17,10 @@
  * `bin/` is the one shape that silently loses syntax highlighting, since a missing
  * sidecar never raises: it just renders every file uncolored.
  *
+ * It also leaves `config.example.toml` at the path refiner reads its config from,
+ * when nothing is there; an existing one is never touched, and --uninstall leaves
+ * it, because by then it is the user's.
+ *
  * Two smaller rules the hard way. The assets directory is REPLACED rather than
  * copied over — `cp -R src dest/` onto an existing directory nests it inside itself
  * and leaves the previous build's files behind. And the binary is renamed into
@@ -29,6 +33,8 @@ import { existsSync } from 'node:fs'
 import { chmod, cp, lstat, mkdir, readlink, rename, rm, symlink, unlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
+import { configPath } from '../src/theme.ts'
+import { seedConfig } from './seed-config.ts'
 import { ASSET_DIR_NAME, PARSER_DIR_NAME, RUNTIME_ASSETS, VENDORED_FILETYPES } from '../src/syntax.ts'
 
 const repoRoot = resolve(import.meta.dir, '..')
@@ -193,6 +199,19 @@ if (code !== 0 || !out.startsWith('refiner')) {
   process.exit(1)
 }
 console.log(`  verified refiner --help runs from the link`)
+
+const example = join(repoRoot, 'config.example.toml')
+const seeded = await seedConfig(configPath(), example)
+if (seeded.kind === 'created') {
+  console.log(`  config   ${configPath()}  (new: every setting and key, commented out)`)
+} else if (seeded.kind === 'kept') {
+  console.log(`  config   ${configPath()}  (yours, left as it is)`)
+  if (!seeded.keys) {
+    console.log(`           it has no [keys] yet: copy the last block of ${example} to rebind keys`)
+  }
+} else {
+  console.log(`  config   not written, refiner uses its defaults: ${seeded.why}`)
+}
 
 const onPath = (process.env['PATH'] ?? '').split(':').some((p) => p !== '' && resolve(p) === resolve(binDir))
 if (!onPath) {

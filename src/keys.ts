@@ -37,6 +37,9 @@ const SHIFTABLE = new Set([
   'pgdown',
   'tab',
   'enter',
+  'delete',
+  'insert',
+  ...Array.from({ length: 12 }, (_, i) => `f${i + 1}`),
 ])
 
 export function keyString(key: ParsedKey): string {

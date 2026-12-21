@@ -2,8 +2,9 @@
 
 [English](../keys.md)
 
-Esta tabla es el mismo contenido que te enseña `k` dentro de la app, en el mismo
-orden. La fuente de verdad es [`src/keymap.ts`](../../src/keymap.ts).
+Estas son las teclas por defecto. Todas se pueden cambiar en `config.toml`:
+[Personalizar → Teclas](configuracion.md#teclas). `k` dentro de la app te enseña las
+que tienes puestas, en este mismo orden.
 
 **Paneles**
 
@@ -91,8 +92,10 @@ Dentro de cada overlay, además:
 Los overlays son modales: se tragan cualquier otra tecla en vez de dejarla actuar
 sobre lo que hay detrás.
 
-`r`, `g`, `c`, `p`, `k`, `t`, `b`, `[`, `]`, `q` y las flechas `← →` se resuelven antes que
-el panel enfocado, así que funcionan igual desde el árbol y desde el diff.
+`r`, `g`, `c`, `p`, `k`, `t`, `b`, `[`, `]`, `q` y las flechas `← →` no son de
+ningún panel, así que funcionan igual desde el árbol y desde el diff. Si le das una de
+ellas a algo de un panel, gana el panel.
 
 `j`/`k` **no** navegan. Eran un alias vim no documentado y `k` hacía falta para la
-ayuda; usa las flechas, `⌃u`/`⌃d`, `home`/`end` o `G`.
+ayuda; usa las flechas, `⌃u`/`⌃d`, `home`/`end` o `G`, o
+[asígnalas tú](configuracion.md#teclas).

@@ -3,20 +3,25 @@
 [Español](es/configuracion.md)
 
 The configuration lives in `~/.config/refiner/config.toml` (or
-`$XDG_CONFIG_HOME/refiner/config.toml`). **That file does not exist until you create it**:
-refiner never writes it, it only reads it at startup. Without it, refiner uses the defaults
+`$XDG_CONFIG_HOME/refiner/config.toml`). `bun run install-local`
+leaves one there with everything commented out, unless you already have one, which it never
+touches. refiner itself only reads it, at startup. Without it, refiner uses the defaults
 (Gruvbox Dark, and `$VISUAL` / `$EDITOR` / `nvim` as the editor). Missing fields
 also fall back to their defaults, so you can set only what you want to change.
 
 The repo ships [`config.example.toml`](../config.example.toml) with **every**
-key commented out, with its default value:
+key commented out, with its default value. To copy it by hand:
 
 ```bash
 mkdir -p ~/.config/refiner
-cp config.example.toml ~/.config/refiner/config.toml
+cp -n config.example.toml ~/.config/refiner/config.toml
 ```
 
 `refiner --help` prints the exact path it is using.
+
+This file is **yours**: your keys, theme and editor, in every repo. What a **project** needs
+(how its worktrees are set up) goes in the `refiner.toml` committed to that repo, covered in
+[Usage](usage.md#setting-up-each-worktree). They don't mix: a repo can't change your keys.
 
 ## Reference
 
@@ -98,6 +103,199 @@ not a whole table. The groups it ships with are `keyword`, `conditional`,
 
 Any string works, emoji included: width is measured in cells and padded, so
 a 2-cell emoji does not throw the names out of line.
+
+## Keys
+
+Every key can be changed, one section per place that listens and one line per action.
+The value is a key or a list of keys:
+
+```toml
+[keys.global]
+refresh = "f5"
+serie   = []                    # no key
+
+[keys.diff]
+down = ["down", "j"]
+up   = ["up", "k"]
+```
+
+- **Naming an action replaces its keys.** Keep the usual ones in the list if you still
+  want them. The first is the one the interface shows.
+- **Writing a key:** the character itself (`"g"`, `"G"`, `"?"`, `"["`) or a name: `up`,
+  `down`, `left`, `right`, `home`, `end`, `pgup`, `pgdown`, `enter`, `esc`, `tab`,
+  `space`, `backspace`, `delete`, `insert`, `f1` to `f12`. Modifiers go in front:
+  `ctrl+p`, `alt+enter`, `shift+up`.
+- **The most specific place wins:** a card before the diff, and the diff or the tree
+  before `[keys.global]`. In the example above, `k` moves up in the diff and still opens
+  the help from the tree; `?` opens it from both, so that is the one the header shows.
+- **Within a section, your key wins:** the action that had it by default loses it. If
+  that leaves an action with no key, refiner tells you.
+- **Where you type** (`compose`, `finder`, `worktree_name`, `claude`) a bare character
+  can't be bound: it needs `ctrl` or `alt`, or to be a named key.
+- **Two things are fixed:** `ctrl+c` always quits (inside Claude it is Claude's), and what
+  closes a box can't be left without a key.
+
+A line refiner can't use is ignored without affecting the others. It is reported on
+stderr and at the top of the `k` overlay, which always lists the keys you actually have.
+Changes apply the next time you open refiner.
+
+Some combinations never get past the terminal: many send `ctrl+i` as `tab`, `ctrl+m` as
+`enter` and `ctrl+[` as `esc`, and don't tell `ctrl+shift+p` from `ctrl+p`. tmux, zellij
+and the window manager also keep some for themselves.
+
+These are the defaults. What each action does in detail is in [Keys](keys.md). The
+browser overlay of `refiner web` has its own keys, which can't be changed.
+
+**`[keys.global]`**: anywhere outside an overlay or Claude
+
+| Action | Default | What it does |
+|---|---|---|
+| `help` | `k` `?` | The key overlay |
+| `quit` | `q` `esc` | Quit, asking first |
+| `refresh` | `r` | Re-read git and the threads |
+| `focus_left` | `left` | Focus the tree |
+| `focus_right` | `right` | Focus the diff |
+| `toggle_tree` | `b` | Hide the tree while the diff has the focus |
+| `narrow_tree` | `[` | Narrow the tree |
+| `widen_tree` | `]` | Widen the tree |
+| `find_file` | `p` `ctrl+p` | File finder |
+| `threads` | `c` | Thread list |
+| `next_thread` | `n` | Next thread |
+| `prev_thread` | `N` | Previous thread |
+| `toggle_cards` | `z` | Expand or fold all the file's cards |
+| `worktree_panel` | `w` | Show or hide the worktree panel |
+| `worktree_menu` | `W` | Worktree menu |
+| `prev_worktree` | `ctrl+up` | Previous worktree |
+| `next_worktree` | `ctrl+down` | Next worktree |
+| `claude` | `ctrl+space` | Enter this worktree's Claude |
+| `claude_window` | `a` | Claude in a new terminal |
+| `shell_window` | `T` | A shell in a new terminal |
+| `lazygit` | `g` | Open lazygit |
+| `serie` | `s` | Open serie |
+| `themes` | `t` | Theme picker |
+
+**`[keys.tree]`**: the file tree
+
+| Action | Default | What it does |
+|---|---|---|
+| `up` | `up` | Move up |
+| `down` | `down` | Move down |
+| `open` | `enter` | Expand a folder, or go to the diff |
+| `stage` | `space` | Stage or unstage the whole file |
+| `toggle_mode` | `tab` | CHANGES ↔ ALL |
+
+**`[keys.diff]`**: the diff
+
+| Action | Default | What it does |
+|---|---|---|
+| `up` | `up` | Move up |
+| `down` | `down` | Move down |
+| `select_up` | `shift+up` | Extend the selection up |
+| `select_down` | `shift+down` | Extend the selection down |
+| `page_up` | `pgup` `ctrl+u` | Half a page up |
+| `page_down` | `pgdown` `ctrl+d` | Half a page down |
+| `top` | `home` | First row |
+| `bottom` | `end` `G` | Last row |
+| `next_hunk` | `h` | Next hunk |
+| `prev_hunk` | `H` | Previous hunk |
+| `stage` | `space` | Stage or unstage the line or the selection |
+| `thread` | `enter` | Open or start a thread |
+| `cycle_view` | `tab` | DIFF → SPLIT → NORMAL |
+| `editor` | `e` | Open your editor at the line |
+
+**`[keys.card]`**: the cursor on a thread's card
+
+| Action | Default | What it does |
+|---|---|---|
+| `toggle` | `enter` | Expand or fold the card |
+| `reply` | `r` | Reply |
+| `edit` | `e` | Edit your last comment |
+| `resolve` | `x` | Resolve or reopen |
+| `delete` | `D` | Delete the thread, asking first |
+| `ask_claude` | `R` | Have Claude answer it |
+
+**`[keys.compose]`**: writing a comment
+
+| Action | Default | What it does |
+|---|---|---|
+| `save` | `alt+enter` `alt+s` `ctrl+s` | Save the comment |
+| `cancel` | `esc` | Cancel |
+
+**`[keys.thread_list]`**: the thread list
+
+| Action | Default | What it does |
+|---|---|---|
+| `up` | `up` | Move up |
+| `down` | `down` | Move down |
+| `open` | `enter` | Go to the thread |
+| `resolve` | `x` | Resolve or reopen |
+| `delete` | `D` | Delete, asking first |
+| `ask_claude` | `R` | Have Claude answer it |
+| `toggle_resolved` | `o` | Hide or show the resolved ones |
+| `close` | `esc` | Close |
+
+**`[keys.finder]`**: the file finder
+
+| Action | Default | What it does |
+|---|---|---|
+| `up` | `up` `ctrl+p` | Move up |
+| `down` | `down` `ctrl+n` | Move down |
+| `open` | `enter` | Open the file |
+| `close` | `esc` | Close |
+
+**`[keys.worktree_menu]`**: the worktree menu
+
+| Action | Default | What it does |
+|---|---|---|
+| `up` | `up` | Move up |
+| `down` | `down` | Move down |
+| `switch` | `enter` | Switch to it |
+| `new` | `n` | Create one |
+| `delete` | `D` | Delete it |
+| `clean_merged` | `C` | Delete the clean merged ones |
+| `close` | `esc` `q` | Close |
+
+**`[keys.worktree_name]`**: naming a new worktree
+
+| Action | Default | What it does |
+|---|---|---|
+| `create` | `enter` | Create it |
+| `cancel` | `esc` | Cancel |
+
+**`[keys.claude]`**: inside Claude
+
+| Action | Default | What it does |
+|---|---|---|
+| `leave` | `ctrl+space` | Back to the files |
+| `prev_worktree` | `ctrl+up` | Previous worktree |
+| `next_worktree` | `ctrl+down` | Next worktree |
+
+**`[keys.help]`**: the key overlay
+
+| Action | Default | What it does |
+|---|---|---|
+| `up` | `up` | Scroll up |
+| `down` | `down` | Scroll down |
+| `page_up` | `pgup` `ctrl+u` | Page up |
+| `page_down` | `pgdown` `ctrl+d` | Page down |
+| `top` | `home` | Back to the top |
+| `close` | `esc` `q` | Close |
+
+**`[keys.themes]`**: the theme picker
+
+| Action | Default | What it does |
+|---|---|---|
+| `up` | `up` | Preview the previous one |
+| `down` | `down` | Preview the next one |
+| `keep` | `enter` | Keep it |
+| `cancel` | `esc` `q` | Put the old one back |
+
+**`[keys.confirm]`**: yes/no questions
+
+| Action | Default | What it does |
+|---|---|---|
+| `yes` | `y` `enter` | Yes |
+| `no` | `n` `esc` `q` | No |
 
 ## Themes
 

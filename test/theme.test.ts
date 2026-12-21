@@ -17,7 +17,8 @@ import { App } from '../src/app.ts'
 import { Store } from '../src/comments.ts'
 import { loadConfig } from '../src/config.ts'
 import { Mode, type Source } from '../src/git.ts'
-import { KEYMAP } from '../src/keymap.ts'
+import { defaultBindings } from '../src/bindings.ts'
+import { keymap } from '../src/keymap.ts'
 import { loadState, saveState, statePath } from '../src/state.ts'
 import {
   BUILTIN_THEMES,
@@ -190,6 +191,6 @@ test('themeIndex points the picker at the palette in force', async () => {
 })
 
 test('the theme key is documented — an unlisted key is undiscoverable', () => {
-  const keys = KEYMAP.flatMap((s) => s.bindings.map((b) => b.keys))
+  const keys = keymap(defaultBindings()).flatMap((s) => s.bindings.map((b) => b.keys))
   expect(keys).toContain('t')
 })

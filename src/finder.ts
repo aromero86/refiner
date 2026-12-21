@@ -100,19 +100,17 @@ export function pickFinderResult(app: App): void {
 /** handleFinderKey returns true when the key was consumed by the picker. */
 export function handleFinderKey(app: App, key: string): boolean {
   if (!app.finder) return false
-  switch (key) {
-    case 'esc':
+  switch (app.keys.action('finder', key)) {
+    case 'close':
       closeFinder(app)
       return true
     case 'up':
-    case 'ctrl+p':
       if (app.finder.cursor > 0) app.finder.cursor--
       return true
     case 'down':
-    case 'ctrl+n':
       if (app.finder.cursor < app.finder.matches.length - 1) app.finder.cursor++
       return true
-    case 'enter':
+    case 'open':
       pickFinderResult(app)
       return true
     default:
