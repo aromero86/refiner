@@ -63,6 +63,9 @@ Como no hay tags todavía, cada versión lista los commits que la componen.
 
 ### Corregido
 
+- **El build en un clon nuevo (Linux con glibc)**: fallaba con `Could not resolve:
+  "@opentui/core-linux-x64-musl"`, un paquete que `bun install` no baja en esas
+  máquinas y que ahí no se usa.
 - **Dentro de un worktree enlazado, stagear o commitear desde fuera no refrescaba
   la vista.** El watcher vigilaba `<root>/.git`, que ahí es un fichero; ahora le
   pregunta a git dónde están el `index` y el `HEAD` de ese worktree.

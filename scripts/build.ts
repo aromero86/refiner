@@ -11,6 +11,7 @@
  * Ship both, or ship just the binary and lose syntax highlighting.
  */
 
+import { existsSync } from 'node:fs'
 import { cp, mkdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { ASSET_DIR_NAME, PARSER_DIR_NAME, RUNTIME_ASSETS } from '../src/syntax.ts'
@@ -23,8 +24,17 @@ const assetsDir = join(outDir, ASSET_DIR_NAME)
 await rm(outDir, { recursive: true, force: true })
 await mkdir(outDir, { recursive: true })
 
+// On Linux, OpenTUI imports both builds of its native library, glibc and musl, and
+// picks one at runtime (musl only under OPENTUI_LIBC=musl). `bun install` skips the
+// musl package on a glibc machine, and the bundler then fails on an import that
+// would never run. Only that one is let through: without the library this machine
+// does load, the build has to keep failing here and not on the user's first launch.
+const musl = `@opentui/core-linux-${process.arch}-musl`
+const external =
+  process.platform === 'linux' && !existsSync(join(root, 'node_modules', musl)) ? ['--external', musl] : []
+
 const build = Bun.spawn(
-  ['bun', 'build', '--compile', '--minify', '--outfile', binary, join(root, 'src/index.ts')],
+  ['bun', 'build', '--compile', '--minify', ...external, '--outfile', binary, join(root, 'src/index.ts')],
   { cwd: root, stdout: 'inherit', stderr: 'inherit' },
 )
 if ((await build.exited) !== 0) process.exit(1)
