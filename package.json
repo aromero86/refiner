@@ -1,7 +1,7 @@
 {
   "name": "refiner",
   "version": "0.2.0",
-  "description": "Git code-review TUI with line-level staging and review threads, built on Bun + OpenTUI",
+  "description": "One worktree per task, one Claude in each: create, set up, review and iterate from the terminal. Bun + OpenTUI",
   "license": "MIT",
   "type": "module",
   "module": "src/index.ts",

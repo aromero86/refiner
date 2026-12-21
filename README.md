@@ -1,10 +1,13 @@
 # refiner
 
-**Revisión de código para git en el terminal, hecha para trabajar con agentes.**
-Stageas línea a línea, dejas threads anclados al código, Claude los responde, y tú
-decides qué entra. Con Claude Code dentro, uno por worktree.
+**Un worktree por tarea, un Claude en cada uno, y tú iterando desde el terminal.**
 
-![refiner: panel de worktrees con el estado de cada Claude, árbol de cambios y el diff con threads de revisión](docs/img/hero.webp)
+refiner crea y prepara un worktree para cada tarea, arranca su Claude Code y te
+dice cuál trabaja, cuál te necesita y cuál ha terminado. Revisas su diff, le
+devuelves comentarios sobre las líneas y repites hasta que esté listo. Cuando se
+mergea, lo limpia.
+
+![refiner: cinco worktrees con su puerto, su setup y el estado de su Claude, junto al diff con threads de revisión](docs/img/hero.webp)
 
 <p align="center">
   <a href="https://aromero86.github.io/refiner/">Web</a> ·
@@ -15,58 +18,84 @@ decides qué entra. Con Claude Code dentro, uno por worktree.
   <a href="docs/configuracion.md">Personalizar</a>
 </p>
 
-## Por qué
+## El bucle
 
-Cuando el código lo escribe un agente, tu trabajo pasa a ser revisarlo. Para eso
-hacen falta dos cosas que no suelen ir juntas:
-
-- **Partir un cambio en commits limpios sin salir del diff:** staging línea a línea,
-  con `space`.
-- **Hablar con quien lo escribió, sobre la línea en cuestión:** threads de revisión
-  que viven en `.refiner/comments.json`, dentro del repo, y que tú, la extensión
-  **Refiner** de VSCode y cualquier agente leéis y escribís a la vez.
-
-refiner junta las dos en una TUI rápida y con Claude Code al lado.
+| | | |
+|-|-|-|
+| **Crea** | `W` `n` | La rama sale de `origin/main`, sin upstream, y entras en el worktree nuevo. |
+| **Prepara** | `refiner.toml` | Instala dependencias, copia el `.env` y le da un puerto propio. |
+| **Delega** | `ctrl+space` | Su Claude arranca dentro de refiner y retoma su conversación. |
+| **Vigila** | `w` `ctrl+↑↓` | Cada worktree dice si su Claude trabaja, te necesita o ha terminado. |
+| **Itera** | `enter` `R` | Comentas sobre la línea; Claude aplica el cambio y te contesta ahí. |
+| **Integra y limpia** | `space` `C` | Stageas línea a línea; cuando se mergea, una tecla borra el worktree. |
 
 ## Qué hace
 
-### Revisa y stagea línea a línea
+### Worktrees que se preparan solos
 
-Tres vistas del mismo cambio (`tab`): unificada, **SPLIT** y el fichero tal como
-queda. El código conserva su syntax highlighting sobre los fondos de
-añadido/borrado. `space` stagea la línea o la selección; `h` salta al siguiente
-hunk, y el minimapa de la derecha dice dónde está cada cosa.
+Lo que necesita un worktree nuevo lo dice el repo, en ficheros que se commitean:
 
-![Vista SPLIT con dos threads entre las líneas](docs/img/split-crop.webp)
+```toml
+# refiner.toml
+[worktree]
+setup = "bun install"             # al crear un worktree, en segundo plano
+archive = "docker compose down"   # antes de borrarlo
+```
 
-### Threads que un agente responde
+```gitignore
+# .worktreeinclude: ficheros ignorados por git que se copian del principal
+.env
+```
 
-`enter` sobre una línea (o una selección) abre un thread ahí mismo, como una
-tarjeta dentro del diff. `/refine-review` deja los suyos; `/refine-resolve` aplica
-lo que pides y contesta en cada uno. Nunca los resuelve: cerrar es cosa tuya (`x`).
+Cada worktree tiene además diez puertos para él solo, siempre los mismos, a partir
+de `$REFINER_PORT`, que ven su setup y su Claude: `bun run dev --port
+$REFINER_PORT` levanta varios a la vez sin choques. Más en
+[docs/uso.md](docs/uso.md#preparar-cada-worktree).
 
-Cada thread dice dónde está: pendiente, **Claude answering…**, **new reply**
-hasta que lo lees, o resuelto. Con `R`, el Claude de este worktree responde ese
-thread sin que salgas de refiner. `c` los lista todos, y refiner se recarga solo
-cuando el agente escribe.
+<p align="center"><img src="docs/img/panel.webp" width="300" alt="Panel de worktrees: el puerto de cada uno, un setup en marcha, Claude trabajando y terminado, una rama mergeada"></p>
 
-![Lista de threads con sus estados: Claude answering, new reply, resuelto](docs/img/threads-crop.webp)
+### Sabes qué hace cada agente
+
+El panel de worktrees (`w`) enseña de cada uno su rama, su puerto, sus cambios, si
+ya está mergeado y qué hace su Claude: **working**, **needs you**, **finished** o
+**idle**. Lo sabe por los hooks de Claude Code, sin tocar tu configuración, y si
+uno que no estás mirando te necesita o termina, te avisa. `ctrl+↑↓` salta al
+worktree anterior o siguiente desde cualquier sitio, y `W` abre el menú para
+crear, cambiar, borrar o limpiar los mergeados.
+
+![Menú de worktrees](docs/img/menu-crop.webp)
 
 ### Claude dentro, uno por worktree
 
 `ctrl+space` te pone a escribir en el Claude de este worktree (lo arranca si hace
-falta y retoma su conversación); la misma tecla te devuelve a los ficheros.
-`ctrl+↑↓` cambia de worktree desde cualquier sitio, Claude incluido, y cada uno se
-abre como lo dejaste.
+falta y retoma su conversación); la misma tecla te devuelve a los ficheros, con el
+foco donde lo tenías. Dentro, todas las teclas son de Claude menos esa y
+`ctrl+↑↓`.
 
 ![Claude Code dentro de refiner](docs/img/claude-crop.webp)
 
-El panel de worktrees (`w`) enseña, para cada uno, su rama, sus cambios, si ya
-está mergeado y qué hace su Claude: **working**, **needs you**, **finished** o
-**idle**. Si uno que no estás mirando te necesita o termina, te avisa. `W` abre el
-menú para crear, cambiar, borrar o limpiar los mergeados.
+### Itera sobre el código, no en un chat
 
-![Menú de worktrees](docs/img/menu-crop.webp)
+`enter` sobre una línea (o una selección) abre un thread ahí mismo, como una
+tarjeta dentro del diff. Los threads viven en `.refiner/comments.json`: tú, la
+extensión **Refiner** de VSCode y cualquier agente leéis y escribís el mismo
+fichero, y refiner se recarga solo cuando alguien lo toca.
+
+`R` hace que el Claude de este worktree aplique lo que pides y conteste en el
+thread. Cada thread dice dónde está: pendiente, **Claude answering…**, **new
+reply** hasta que lo lees, o resuelto. Un agente nunca lo cierra: eso lo haces tú
+(`x`). `/refine-review` y `/refine-resolve` hacen lo mismo con todos a la vez.
+
+![Lista de threads con sus estados](docs/img/threads-crop.webp)
+
+### Commits limpios sin salir del diff
+
+`space` stagea la línea o la selección: refiner construye el patch y se lo pasa a
+`git apply --cached`. Un cambio grande se parte en commits que se entienden. Tres
+vistas (`tab`): unificada, **SPLIT** y el fichero tal cual, con syntax
+highlighting y un minimapa.
+
+![Vista SPLIT con threads](docs/img/split-crop.webp)
 
 ### Review de la interfaz
 
@@ -75,11 +104,16 @@ click en un elemento y dejas un thread pegado a él, con captura y el fichero de
 componente. El agente lo resuelve y vuelve a fotografiarlo para comprobarlo.
 [Más en docs/web.md](docs/web.md).
 
-### A tu gusto
+### Por qué en el terminal
 
-Cuatro temas de serie (`t` los prueba en vivo sobre tu diff), paleta y sintaxis
-configurables, tu editor en la línea del cursor (`e`) y lazygit (`g`) en una
-ventana flotante si usas tmux o zellij.
+- **Tu git y tu Claude Code:** worktrees normales y el `claude` que ya tienes, con
+  tu cuenta y tu configuración. Si cierras refiner, todo sigue ahí.
+- **La configuración vive en el repo:** `refiner.toml`, `.worktreeinclude` y los
+  threads se commitean, así que el equipo comparte cómo se prepara un worktree.
+- **Teclado, Linux y macOS:** dentro de tmux, por SSH o en tu terminal de siempre.
+
+Cuatro temas de serie (`t` los prueba en vivo), paleta y sintaxis configurables,
+tu editor en la línea del cursor (`e`) y lazygit (`g`) en una ventana flotante.
 
 <table>
   <tr>
@@ -115,13 +149,14 @@ opcionales (tmux, lazygit, tu editor) están en
 
 | Tecla | |
 |-------|-|
-| `space` | Stage / unstage de la línea, la selección o el fichero |
+| `W` | Menú de worktrees: crear, cambiar, borrar, limpiar los mergeados |
+| `ctrl+↑` `ctrl+↓` | Worktree anterior / siguiente, desde cualquier sitio |
+| `ctrl+space` | Entrar y salir del Claude de este worktree |
+| `w` | Panel de worktrees |
 | `enter` | Abrir un thread en la línea, o desplegar la tarjeta |
 | `r` · `x` · `R` | Sobre una tarjeta: responder · resolver · que Claude lo responda |
 | `c` | Todos los threads del repo |
-| `ctrl+space` | Entrar y salir del Claude de este worktree |
-| `ctrl+↑` `ctrl+↓` | Worktree anterior / siguiente, desde cualquier sitio |
-| `w` · `W` | Panel de worktrees · menú de worktrees |
+| `space` | Stage / unstage de la línea, la selección o el fichero |
 | `tab` | DIFF → SPLIT → NORMAL en el diff; CHANGES ↔ ALL en el árbol |
 | `p` | Buscar un fichero |
 | `k` | Todas las demás |
@@ -130,7 +165,7 @@ La lista completa: [docs/teclas.md](docs/teclas.md), o `k` dentro de refiner.
 
 ## Documentación
 
-- [Uso](docs/uso.md): cómo se lee la pantalla, CHANGES y ALL, worktrees y Claude.
+- [Uso](docs/uso.md): cómo se lee la pantalla, CHANGES y ALL, worktrees, su setup y Claude.
 - [Teclas](docs/teclas.md): todas, por panel.
 - [Threads y agentes](docs/threads.md): el formato de `.refiner/comments.json`, las
   reglas para agentes y las skills.
