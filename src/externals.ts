@@ -21,6 +21,7 @@ import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import type { CliRenderer } from '@opentui/core'
 import type { App } from './app.ts'
+import { childEnv } from './child-env.ts'
 import { editorArgv, type EditorConfig, type PopupConfig } from './config.ts'
 import { worktreeEnv } from './worktree-setup.ts'
 
@@ -348,7 +349,7 @@ export function openClaude(app: App): void {
   try {
     const proc = Bun.spawn(cmd, {
       cwd: app.root,
-      env: { ...process.env, ...worktreeEnv(app.root) },
+      env: childEnv(worktreeEnv(app.root)),
       stdin: 'ignore',
       stdout: 'ignore',
       stderr: 'ignore',

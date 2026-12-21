@@ -19,6 +19,7 @@
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
+import { childEnv } from './child-env.ts'
 
 export const PORT_SPAN = 10
 const DEFAULT_PORT_BASE = 41000
@@ -185,7 +186,7 @@ export async function runScript(cmd: string, cwd: string, env: Record<string, st
     mkdirSync(dirname(log), { recursive: true })
     const proc = Bun.spawn(['sh', '-c', cmd], {
       cwd,
-      env: { ...process.env, ...env },
+      env: childEnv(env),
       stdin: 'ignore',
       stdout: 'pipe',
       stderr: 'pipe',
