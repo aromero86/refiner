@@ -121,6 +121,45 @@ ahí no refresque la vista del principal), y refiner entra en él. Si la rama no
 existe, sale de la rama base (`origin/main`…) sin upstream, para que un `git pull`
 no te traiga main; si existe, se hace checkout de ella.
 
+### Preparar cada worktree
+
+Un worktree recién creado no tiene dependencias, ni `.env`, ni un puerto libre.
+Lo que necesita lo dice el repo, en dos ficheros que se commitean, así que todo el
+equipo tiene los mismos worktrees:
+
+```toml
+# refiner.toml
+[worktree]
+setup = "bun install && cp .env.example .env.local"   # al crear un worktree
+archive = "docker compose down"                       # antes de borrarlo
+```
+
+```gitignore
+# .worktreeinclude — ficheros ignorados por git que se copian del principal
+.env
+.env.local
+```
+
+- **`setup`** se ejecuta con `sh` en el worktree nuevo, en segundo plano: entras en
+  él enseguida y su tarjeta dice `setting up…` mientras dura, y `✗ setup failed`
+  con el código de salida si falla.
+- **`archive`** se ejecuta antes de borrar un worktree (`D` o `C`). Si falla, el
+  worktree se queda.
+- **`.worktreeinclude`** usa la sintaxis de `.gitignore` y solo copia lo que git
+  ignora. Lo que el worktree nuevo ya tenga no se pisa. Es el mismo fichero que
+  leen Claude Code y Conductor.
+- **Un puerto por worktree.** Con `[worktree]` en `refiner.toml`, cada worktree
+  tiene un bloque de 10 puertos para él solo, a partir de `REFINER_PORT` (desde
+  41000; `REFINER_PORT_BASE` cambia el inicio). Se ve en su tarjeta (`:41010`) y
+  no cambia entre sesiones: `bun run dev --port $REFINER_PORT` levanta varios
+  worktrees a la vez sin choques.
+
+El setup, el archive, el Claude de cada worktree y la ventana de `a` reciben
+`REFINER_PORT`, `REFINER_WORKTREE_PATH`, `REFINER_WORKTREE_NAME` y
+`REFINER_ROOT_PATH` (el worktree principal). Lo que imprimen el setup y el archive
+queda en `.git/refiner/logs/<worktree>.log`, y los puertos asignados en
+`.git/refiner/ports.json`.
+
 Para limpiar: en el menú de `W`, `D` borra el worktree del cursor y `C` todos los mergeados que estén
 limpios. La rama se borra con ellos solo si está mergeada. Nunca se fuerza: un
 worktree con cambios sin commitear no se toca. Y como `.refiner/` suele estar

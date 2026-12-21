@@ -26,6 +26,7 @@ import { Focus, type App, type ClaudeHost, type ClaudeState } from './app.ts'
 import { claudeArgv, hasClaudeConversation } from './externals.ts'
 import { clearStaleAnswering } from './threads-ui.ts'
 import { S } from './styles.ts'
+import { worktreeEnv } from './worktree-setup.ts'
 
 interface Session {
   proc: ReturnType<typeof Bun.spawn>
@@ -111,7 +112,13 @@ export class EmbeddedClaude implements ClaudeHost {
     const file = join(this.stateDir, `${this.nextFile++}.state`)
     const proc = Bun.spawn(argv, {
       cwd: root,
-      env: { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor', REFINER_CLAUDE_STATE: file },
+      env: {
+        ...process.env,
+        ...worktreeEnv(root),
+        TERM: 'xterm-256color',
+        COLORTERM: 'truecolor',
+        REFINER_CLAUDE_STATE: file,
+      },
       terminal: {
         cols: 80,
         rows: 24,

@@ -356,6 +356,8 @@ export interface WorktreeRow {
   dirty: number | null
   /** Open threads in its `.refiner/comments.json`; -1 = unreadable. */
   threads: number | null
+  /** Its `REFINER_PORT`; 0 when the repo has no `[worktree]` in refiner.toml. */
+  port: number
 }
 
 /**
@@ -434,6 +436,9 @@ export class App {
 
   /** Worktrees whose Claude stopped while you were elsewhere: their marks are stale. */
   staleAnswering = new Set<string>()
+
+  /** Worktrees whose `[worktree] setup` is running, or failed with this exit code. */
+  setups = new Map<string, 'running' | number>()
 
   private readMarks = new Map<string, string>()
   private readMarksRoot = ''

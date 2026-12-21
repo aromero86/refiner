@@ -799,7 +799,11 @@ export class View {
     const here = r.wt.path === app.root
     const edge: Style = selected ? { fg: S.palette.focus, bold: true } : { fg: S.palette.muted }
     const innerW = Math.max(1, w - 4)
-    const line = (chunks: TextChunk[]): TextChunk[] => [chunk('│ ', edge), ...pinRight(chunks, [], innerW), chunk(' │', edge)]
+    const line = (chunks: TextChunk[], right: TextChunk[] = []): TextChunk[] => [
+      chunk('│ ', edge),
+      ...pinRight(chunks, right, innerW),
+      chunk(' │', edge),
+    ]
     const rule = '─'.repeat(Math.max(0, w - 2))
     const label = r.wt.branch || worktreeName(r.wt)
     const out: TextChunk[][] = [
@@ -807,7 +811,7 @@ export class View {
       line([
         chunk('⎇ ', here ? { fg: S.palette.accent, bold: true } : S.dim),
         chunk(label, here ? { ...S.text, bold: true } : r.wt.branch ? S.text : S.dim),
-      ]),
+      ], r.port > 0 ? [chunk(`:${r.port}`, S.dim)] : []),
     ]
 
     const git: TextChunk[] = []
@@ -825,6 +829,13 @@ export class View {
       if (r.wt.locked) part('locked', S.hotkey)
     }
     out.push(line(git))
+
+    const setup = app.setups.get(r.wt.path)
+    if (setup === 'running') {
+      out.push(line([chunk(`${SPINNER[Math.floor(Date.now() / 100) % SPINNER.length]!} setting up…`, S.hotkey)]))
+    } else if (setup !== undefined) {
+      out.push(line([chunk(`✗ setup failed · exit ${setup}`, { ...S.del, bold: true })]))
+    }
 
     const state = app.claude.state(r.wt.path)
     if (state !== null) {

@@ -11,6 +11,11 @@ Como no hay tags todavía, cada versión lista los commits que la componen.
 
 ### Añadido
 
+- **Worktrees que se preparan solos**: `refiner.toml` dice qué ejecutar al crear un
+  worktree (`[worktree] setup`) y antes de borrarlo (`archive`), y
+  `.worktreeinclude` qué ficheros ignorados copiar del principal (`.env`). Cada
+  worktree tiene además su bloque de puertos (`REFINER_PORT`), que ven su setup y
+  su Claude. La tarjeta enseña el puerto y si el setup está en marcha o ha fallado.
 - **Mandar un thread a Claude (`R`)**: sobre una tarjeta o en la lista de `c`,
   el Claude de este worktree lo responde ahí mismo con `/refine-resolve <id>`,
   arrancándolo si hace falta. Cada thread dice dónde está: "Claude answering…"

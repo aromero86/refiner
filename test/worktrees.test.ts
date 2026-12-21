@@ -18,6 +18,7 @@ import { toggleStaged } from '../src/staging.ts'
 import { installWatchers } from '../src/watch.ts'
 import { handleWorktreeKey, openWorktreePicker, switchWorktree } from '../src/worktree-ui.ts'
 import { route } from '../src/dispatch.ts'
+import { heldPort } from '../src/worktree-setup.ts'
 import type { CliRenderer } from '@opentui/core'
 import {
   defaultBase,
@@ -710,3 +711,54 @@ test('quitting warns when Claude sessions would close', withConfigHome(async () 
   route(app, renderer, 'q')
   expect(app.confirm?.warning).toBe('1 Claude session will close')
 }))
+
+// ------------------------------------------------------------ setup/archive
+
+test("n copies .worktreeinclude's files and runs [worktree] setup there, with its port", async () => {
+  await commit('refiner.toml', '[worktree]\nsetup = "echo $REFINER_PORT $REFINER_WORKTREE_NAME > setup.out"\n', 'scripts')
+  await commit('.worktreeinclude', '.env\n', 'include')
+  await commit('.gitignore', '.env\nsetup.out\n', 'ignore')
+  await Bun.write(join(dir, '.env'), 'SECRET=1\n')
+
+  const app = await naming('feat')
+  handleWorktreeKey(app, 'enter')
+  const path = join(base, 'repo-feat')
+  await until(() => app.root === path && !app.switching)
+  expect(await Bun.file(join(path, '.env')).text()).toBe('SECRET=1\n')
+  await until(() => !app.setups.has(path))
+  const [port, name] = (await Bun.file(join(path, 'setup.out')).text()).trim().split(' ')
+  expect(name).toBe('repo-feat')
+  expect(Number(port)).toBeGreaterThan(0)
+  expect(heldPort(path)).toBe(Number(port))
+})
+
+test('a failing setup stays on the card with its exit code', async () => {
+  await commit('refiner.toml', '[worktree]\nsetup = "exit 7"\n', 'scripts')
+  const app = await naming('feat')
+  handleWorktreeKey(app, 'enter')
+  const path = join(base, 'repo-feat')
+  await until(() => app.setups.get(path) === 7)
+})
+
+test('D runs [worktree] archive first, and keeps the worktree when it fails', async () => {
+  await commit('refiner.toml', '[worktree]\narchive = "test -f ok || exit 4; echo bye > ' + join(base, 'archived') + '"\n', 'scripts')
+  const wt = await addWorktree('feat')
+  const app = await pickerApp()
+
+  cursorOn(app, wt)
+  handleWorktreeKey(app, 'D')
+  app.confirm!.onYes()
+  await settle(app)
+  expect(existsSync(wt)).toBe(true)
+  expect(app.worktreePicker!.note).toContain('archive failed (exit 4)')
+
+  await Bun.write(join(wt, 'ok'), '')
+  await git(['add', 'ok'], wt)
+  await git(['commit', '-qm', 'ok'], wt)
+  cursorOn(app, wt)
+  handleWorktreeKey(app, 'D')
+  app.confirm!.onYes()
+  await settle(app)
+  expect(existsSync(wt)).toBe(false)
+  expect(await Bun.file(join(base, 'archived')).text()).toBe('bye\n')
+})

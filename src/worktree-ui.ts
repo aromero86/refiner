@@ -37,6 +37,7 @@ import {
   worktreePathFor,
 } from './worktrees.ts'
 import { existsSync } from 'node:fs'
+import { copyIncluded, loadWorktreeScripts, portFor, releasePort, runScript, scriptLog, worktreeEnv } from './worktree-setup.ts'
 import { clearStaleAnswering } from './threads-ui.ts'
 
 let pickerGen = 0
@@ -154,7 +155,7 @@ async function loadPicker(app: App, gen: number, focusPath: string): Promise<voi
   // A bare main repo has no working tree to review or remove.
   p.rows = list
     .filter((wt) => !wt.bare)
-    .map((wt) => ({ wt, merge: null, dirty: null, threads: null }))
+    .map((wt) => ({ wt, merge: null, dirty: null, threads: null, port: 0 }))
   p.base = base
   p.fetched = fetched
   p.loading = false
@@ -179,6 +180,7 @@ function fillRow(app: App, gen: number, row: WorktreeRow, base: string): void {
       .catch(() => 'none' as const)
       .then((m) => land(() => (row.merge = m)))
   }
+  if (!row.wt.prunable && loadWorktreeScripts(row.wt.path)) row.port = portFor(row.wt.path)
   if (row.wt.prunable) {
     // The directory is gone: nothing to count, nothing to lose.
     row.dirty = 0
@@ -347,6 +349,7 @@ async function createWorktree(app: App): Promise<void> {
   const p = app.worktreePicker
   if (!p) return
   const branch = app.inputs.worktreeNameValue().trim()
+  const main = p.rows.find((r) => r.wt.main)
   const preview = creationPreview(app, branch)
   if (!preview) {
     p.note = branch === '' ? 'type a branch name' : 'still loading — try again in a moment'
@@ -373,7 +376,28 @@ async function createWorktree(app: App): Promise<void> {
   p.naming = false
   p.note = ''
   closeWorktreeMenu(app)
+  if (main) copyIncluded(main.wt.path, preview.path)
+  setUpWorktree(app, preview.path)
   await switchWorktree(app, preview.path)
+}
+
+/**
+ * setUpWorktree runs the repo's `[worktree] setup` in a worktree refiner has
+ * just made, in the background: you are already in it, and its card says how
+ * the setup is going. Its output goes to `scriptLog`.
+ */
+function setUpWorktree(app: App, path: string): void {
+  const setup = loadWorktreeScripts(path)?.setup ?? ''
+  if (setup === '') return
+  app.setups.set(path, 'running')
+  const frames = setInterval(() => app.render(), 100)
+  void runScript(setup, path, worktreeEnv(path), scriptLog(path)).then((code) => {
+    clearInterval(frames)
+    if (code === 0) app.setups.delete(path)
+    else app.setups.set(path, code)
+    reloadPicker(app)
+    app.render()
+  })
 }
 
 /** Why a row can't be removed right now, or '' when it can. */
@@ -499,8 +523,21 @@ async function runRemoval(app: App, rows: WorktreeRow[], prune: boolean): Promis
   let removed = 0
   for (const row of rows) {
     const name = worktreeName(row.wt)
+    const archive = row.wt.prunable ? '' : (loadWorktreeScripts(row.wt.path)?.archive ?? '')
+    if (archive !== '') {
+      p.note = `archiving ${name}…`
+      app.render()
+      const code = await runScript(archive, row.wt.path, worktreeEnv(row.wt.path), scriptLog(row.wt.path))
+      if (code !== 0) {
+        failed.push(`${name}: archive failed (exit ${code}) — kept`)
+        continue
+      }
+      p.note = 'removing…'
+    }
     try {
       await removeWorktree(row.wt.path)
+      releasePort(app.root, row.wt.path)
+      app.setups.delete(row.wt.path)
       removed++
     } catch (err) {
       failed.push(`${name}: ${firstLine((err as Error).message)}`)
