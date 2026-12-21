@@ -1,707 +1,146 @@
 # refiner
 
-TUI de revisión de código para git. Inspirado en lazygit / GitHub diff, pensado para
-trabajar codo a codo con agentes de IA (Claude Code, Cursor, etc.) sobre el mismo
-fichero de threads — el mismo que usa la extensión **Refiner** de VSCode.
+**Revisión de código para git en el terminal, hecha para trabajar con agentes.**
+Stageas línea a línea, dejas threads anclados al código, Claude los responde, y tú
+decides qué entra. Con Claude Code dentro, uno por worktree.
 
-Dos cosas que no suelen ir juntas: **staging línea a línea** (partes un cambio grande
-en commits limpios sin salir del diff) y **threads de revisión anclados al código**,
-que viven en `.refiner/comments.json` dentro del repo y que un agente puede leer y
-responder.
+![refiner: panel de worktrees con el estado de cada Claude, árbol de cambios y el diff con threads de revisión](docs/img/hero.webp)
 
-```
-╭──────────────────────────────────────────────────────────────────────────────────────╮
-│ refiner · uncommitted · CHANGES · DIFF       12 files · 2 staged · 4 threads  k keys │
-╰──────────────────────────────────────────────────────────────────────────────────────╯
-╭──────────────────────────────╮╭─ src/app.ts ─────────────────────────────────────────╮
-│ ▾ src/                       ││    639  639 │ jumpToHunk(delta) {                   ▐│
-│ ├─ app.ts                ● M ││    640    - │ const starts = scanAll(this.rows)     ▐│
-│ ├─ view.ts                 M ││ ▶    +  641 │ const starts = hunkStarts(flags())    ▌│
-│ └─ render.ts             ●   ││    641  642 │ if (starts.length === 0) return       ▐│
-│ ▾ test/                      ││    642  643 │ this.centerCursor()                    │
-│ └─ hunks.test.ts           A ││    643  644 │ }                                      │
-╰──────────────────────── 2/7 ─╯╰───────────────────────────────── L 641 · 641/899 ────╯
-```
+<p align="center">
+  <a href="https://aromero86.github.io/refiner/">Web</a> ·
+  <a href="#instalar">Instalar</a> ·
+  <a href="docs/teclas.md">Teclas</a> ·
+  <a href="docs/uso.md">Uso</a> ·
+  <a href="docs/threads.md">Threads y agentes</a> ·
+  <a href="docs/configuracion.md">Personalizar</a>
+</p>
 
-Cabecera: repo · modo · **CHANGES/ALL** · **DIFF/SPLIT/NORMAL** … contadores y el
-recordatorio de `k`. Sin barra de atajos fija: el keymap completo vive detrás de `k`
-(o `?`) y así el diff se queda esa fila. La posición (`2/7` en el árbol,
-`L 641 · 641/899` en el diff) va en el borde inferior de cada panel, donde no cuesta
-filas.
+## Por qué
 
-En el árbol, `●` marca los ficheros con threads y la última columna es el badge de
-estado de git (`M`, `A`, `D`, `R`, `C`, `?`…); las carpetas llevan un glifo de Nerd
-Font configurable (aquí dibujado como `▾`), siempre en el color de acento. El
-**nombre** de la carpeta, en cambio, se colorea por lo que queda pendiente debajo:
-acento mientras algo de su subárbol esté sin stagear, el azul de *staged* cuando
-todo lo que cambió ya está en el índice, y como un fichero cualquiera si ahí abajo
-no ha cambiado nada.
+Cuando el código lo escribe un agente, tu trabajo pasa a ser revisarlo. Para eso
+hacen falta dos cosas que no suelen ir juntas:
 
-El árbol sigue al fichero abierto: cambiar de modo (`tab`), elegir un fichero en el
-buscador (`⌃p`) o saltar a un thread abren las carpetas que hagan falta y dejan el
-cursor encima. Si el otro modo no lista ese fichero — un fichero sin cambios al
-volver a CHANGES — la selección se suelta y el árbol se queda como estaba.
+- **Partir un cambio en commits limpios sin salir del diff:** staging línea a línea,
+  con `space`.
+- **Hablar con quien lo escribió, sobre la línea en cuestión:** threads de revisión
+  que viven en `.refiner/comments.json`, dentro del repo, y que tú, la extensión
+  **Refiner** de VSCode y cualquier agente leéis y escribís a la vez.
 
-En el diff, las dos columnas de números son la línea antigua y la nueva — un `+` o un `-` ocupa la que falta — y la columna
-de la derecha del todo es el minimapa.
+refiner junta las dos en una TUI rápida y con Claude Code al lado.
 
-Stack: Bun + [OpenTUI](https://opentui.com) (núcleo nativo en Zig). Port de
-[eleview](https://github.com/ngromero86/eleview) (Go + bubbletea), por
-[Angel Romero](https://github.com/ngromero86) con Claude Code.
+## Qué hace
 
-## Características
+### Revisa y stagea línea a línea
 
-- **Diff viewer** — tres vistas: unificada (DIFF), split (SPLIT) y "normal" (el
-  archivo tal como queda después del cambio). Scroll fluido, sin re-render de todo el
-  buffer.
-- **Syntax highlighting** — tree-sitter sobre el diff, con paleta **Gruvbox Dark**.
-  Los fondos verde/rojo de añadido/borrado quedan como wash y el código conserva sus
-  colores de token encima, así que se lee como código y no como un bloque teñido.
-- **Staging line-level** — `space` stagea/unstagea la línea o la selección bajo el
-  cursor; parte el patch y se lo pasa a `git apply --cached`.
-- **Threads de revisión inline** — anclados a `(fichero, rango de líneas)`,
-  persistidos en `.refiner/comments.json`. Cada thread es una **tarjeta** dentro del
-  diff, justo debajo de la última línea de su rango; el cursor la recorre fila a fila
-  como cualquier otra. Plegada enseña cabecera + una línea de preview, `enter` la
-  despliega con el markdown renderizado (negrita, código, bloques con syntax
-  highlighting, listas, citas). Responder, editar o abrir un thread es un textarea
-  que aparece bajo la tarjeta, sin modal. Editables a mano, por la extensión de
-  VSCode o por un agente.
-- **CHANGES / ALL** — `tab` en el árbol cambia entre "solo lo que ha cambiado" y
-  "todo el repo", para poder comentar ficheros que nadie ha tocado.
-- **Navegación por hunks** — `h` / `H` saltan al siguiente / anterior bloque de
-  líneas cambiadas, centrándolo en el panel.
-- **Minimapa** — banda de color por zona del archivo (thread > staged > del > add)
-  más el thumb del viewport, en la columna derecha del panel.
-- **Fuzzy finder** — `p` (o `⌃p`) abre un picker multi-término: `con task` encuentra
-  `Controllers/Task.ts`.
-- **Tema configurable** — paleta semántica + colores de sintaxis en
-  `~/.config/refiner/config.toml`.
-- **Editor configurable** — `e` abre tu editor **en la línea del cursor**. En tmux o
-  zellij se abre en una ventana flotante con borde y título; `g` abre lazygit igual.
-- **Dos modos**:
-  - `refiner` → cambios sin commitear (working tree + index)
-  - `refiner <branch>` → review contra `<branch>...HEAD`
-- **Review de la interfaz** — `refiner web <url>` abre Chrome sobre tu app con un
-  overlay estilo Figma: `C`, click en cualquier elemento, y dejas un thread pegado a
-  él. Ver [Review en el navegador](#review-en-el-navegador).
+Tres vistas del mismo cambio (`tab`): unificada, **SPLIT** y el fichero tal como
+queda. El código conserva su syntax highlighting sobre los fondos de
+añadido/borrado. `space` stagea la línea o la selección; `h` salta al siguiente
+hunk, y el minimapa de la derecha dice dónde está cada cosa.
+
+![Vista SPLIT con dos threads entre las líneas](docs/img/split-crop.webp)
+
+### Threads que un agente responde
+
+`enter` sobre una línea (o una selección) abre un thread ahí mismo, como una
+tarjeta dentro del diff. `/refine-review` deja los suyos; `/refine-resolve` aplica
+lo que pides y contesta en cada uno. Nunca los resuelve: cerrar es cosa tuya (`x`).
+
+Cada thread dice dónde está: pendiente, **Claude answering…**, **new reply**
+hasta que lo lees, o resuelto. Con `R`, el Claude de este worktree responde ese
+thread sin que salgas de refiner. `c` los lista todos, y refiner se recarga solo
+cuando el agente escribe.
+
+![Lista de threads con sus estados: Claude answering, new reply, resuelto](docs/img/threads-crop.webp)
+
+### Claude dentro, uno por worktree
+
+`ctrl+space` te pone a escribir en el Claude de este worktree (lo arranca si hace
+falta y retoma su conversación); la misma tecla te devuelve a los ficheros.
+`ctrl+↑↓` cambia de worktree desde cualquier sitio, Claude incluido, y cada uno se
+abre como lo dejaste.
+
+![Claude Code dentro de refiner](docs/img/claude-crop.webp)
+
+El panel de worktrees (`w`) enseña, para cada uno, su rama, sus cambios, si ya
+está mergeado y qué hace su Claude: **working**, **needs you**, **finished** o
+**idle**. Si uno que no estás mirando te necesita o termina, te avisa. `W` abre el
+menú para crear, cambiar, borrar o limpiar los mergeados.
+
+![Menú de worktrees](docs/img/menu-crop.webp)
+
+### Review de la interfaz
+
+`refiner web <url>` abre Chrome sobre tu app con un overlay estilo Figma: `C`,
+click en un elemento y dejas un thread pegado a él, con captura y el fichero del
+componente. El agente lo resuelve y vuelve a fotografiarlo para comprobarlo.
+[Más en docs/web.md](docs/web.md).
+
+### A tu gusto
+
+Cuatro temas de serie (`t` los prueba en vivo sobre tu diff), paleta y sintaxis
+configurables, tu editor en la línea del cursor (`e`) y lazygit (`g`) en una
+ventana flotante si usas tmux o zellij.
+
+<table>
+  <tr>
+    <td><img src="docs/img/light.webp" alt="Tema gruvbox-light"></td>
+    <td><img src="docs/img/vesper.webp" alt="Tema vesper"></td>
+  </tr>
+</table>
 
 ## Instalar
 
 Requiere [Bun](https://bun.sh) 1.3+ y git.
 
 ```bash
-git clone https://github.com/ngromero86/refiner
+git clone https://github.com/aromero86/refiner
 cd refiner
 bun install
-bun run src/index.ts     # o: bun start
+bun run install-local    # compila un binario y lo deja en ~/.local/bin/refiner
+bun run install-skills   # /refine-review, /refine-resolve y /refine-web en Claude Code
 ```
 
-### Binario compilado
-
-Para usarlo desde cualquier sitio, compila un binario único (no necesita Bun ni
-`node_modules` en la máquina destino) e instálalo:
+Luego, dentro de cualquier repo git:
 
 ```bash
-bun run install-local              # compila e instala en ~/.local
-bun run install-local --no-build   # instala lo que ya haya en dist/
-bun run install-local --prefix /opt/refiner
-bun run install-local --uninstall  # quitarlo
+refiner          # cambios sin commitear (working tree + índice)
+refiner main     # la rama actual contra main...HEAD
 ```
 
-El layout es *payload + enlace*: el binario y `refiner-assets/` van juntos a
-`~/.local/share/refiner/`, y `~/.local/bin/refiner` es un symlink al binario. Eso
-deja 130 MB fuera del directorio que está en el PATH y sigue funcionando porque un
-binario compilado de Bun resuelve `process.execPath` **a través del symlink** hasta
-su ruta real, que es justo donde están los assets.
-
-El script reemplaza el directorio de assets en vez de copiarlo encima (si no, se
-anida dentro de sí mismo y arrastra ficheros del build anterior), renombra el
-binario en lugar de escribir sobre él (`ETXTBSY` si lo estás ejecutando), comprueba
-que el sidecar está completo antes y después de copiar, y arranca `refiner --help`
-por el symlink para verificarlo. Nunca borra lo que no ha creado él: un `refiner`
-que sea un fichero real, o un symlink a otro sitio, se reporta y se planta
-(`--force` solo repunta el symlink).
-
-Si prefieres hacerlo a mano, `bun run build` deja `dist/refiner` (~130 MB) y
-`dist/refiner-assets/` (~3.7 MB).
-
-**Copia las dos cosas.** El binario lleva dentro el renderer nativo, pero el worker
-de tree-sitter no puede arrancar desde el filesystem virtual de Bun, así que la
-runtime WASM y las gramáticas van en `refiner-assets/` **al lado del ejecutable**.
-refiner busca ese directorio junto al binario al arrancar; si no está, funciona todo
-igual **menos** el syntax highlighting (nunca falla ruidosamente, simplemente no
-colorea).
-
-Si tienes los assets en otro sitio, `OTUI_ASSET_ROOT` apuntando a ese directorio gana
-sobre la detección automática.
-
-### Dependencias opcionales
-
-refiner funciona sin ellas, pero se integra si están:
-
-```bash
-brew install tmux        # ventana flotante para el editor y lazygit
-brew install neovim      # editor por defecto si no configuras otro
-brew install lazygit     # tecla `g`
-```
-
-Sin tmux ni zellij, `e` y `g` ocupan toda la pantalla mientras duran: sin
-multiplexor no hay forma de darle a otro proceso un trozo del terminal.
-
-## Uso
-
-Lánzalo dentro de cualquier repo git:
-
-```
-refiner — git code-review TUI
-
-usage:
-  refiner              review uncommitted changes (working tree + index)
-  refiner <branch>     review the current branch against <branch>...HEAD
-
-keys:
-  press k inside refiner for the full keymap
-
-config:
-  ~/.config/refiner/config.toml
-  (optional — set your editor there, e.g. editor = "nvim")
-
-state:
-  ~/.config/refiner/state.json
-```
-
-En modo review (`refiner main`) el staging está desactivado: `space` no hace nada,
-porque no estás mirando el working tree sino el diff de la rama contra su
-merge-base. Los threads funcionan igual en los dos modos.
-
-### CHANGES y ALL
-
-El árbol arranca en **ALL**: lista *todo* el repo. `tab` (con el foco en el árbol) lo
-cambia a **CHANGES**, solo los ficheros que difieren.
-
-ALL es `git ls-files --cached --others --exclude-standard`: tracked + untracked menos
-lo que excluya `.gitignore`, así que no verás `node_modules/` ni build output. Es el
-modo por defecto porque el árbol nunca queda vacío — en un repo sin cambios, CHANGES
-no lista nada.
-
-Para qué: para anclar un thread en un fichero que **nadie ha tocado** ("esto habría
-que migrarlo", "aquí falta un test"). Un fichero sin cambios se muestra como un diff
-hecho solo de líneas de contexto, y la vista degrada a **NORMAL** aunque tuvieras
-DIFF o SPLIT seleccionado — las otras dos enseñarían el mismo texto dos veces. En
-cuanto vuelves a un fichero con diff real, recupera la vista que tenías.
-
-Detalles de ALL: al entrar la primera vez pliega todas las carpetas menos las que
-llevan al fichero seleccionado (un repo de cientos de ficheros es ilegible del todo
-abierto), los ficheros gigantes y los binarios se sustituyen por una línea de aviso,
-y `space` no hace nada sobre un fichero sin cambios. Al volver a CHANGES, si el
-fichero que estabas viendo no tiene cambios, el panel derecho se vacía.
-
-### Worktrees
-
-`w` muestra u oculta el panel de worktrees: una columna fija a la izquierda del
-árbol con el principal y cada uno de `git worktree list`. Solo informa, nunca
-coge el foco. `ctrl+↑`/`ctrl+↓` cambian refiner entero al worktree anterior o
-siguiente, desde cualquier sitio (también desde Claude) y aunque el panel esté
-oculto. `W` abre un modal con los worktrees: `↑↓` elige, `enter` cambia a ese
-worktree, `n` crea uno, `D` borra uno, `C` limpia los mergeados y `esc` lo
-cierra. Funciona también con el panel oculto. Cada worktree tiene su
-propio índice y su propio `.refiner/comments.json`, así que lo que has stageado
-en uno sigue ahí cuando vuelves, y los threads que deja un agente trabajando en su
-worktree se ven al entrar en él. La cabecera dice dónde estás (`app ⎇ feat-x`) y
-el panel lo marca con `●`.
-
-Cada worktree ocupa unas líneas: su rama, lo que git sabe de él (`±N changes`
-sin commitear o `clean`, `✓ merged`, `…` mientras git responde) y, si tiene
-Claude, qué está haciendo. "Merged" se mide contra la rama por defecto del remoto (`origin/HEAD`, o
-si no `main`/`master`) y reconoce los tres tipos de merge de un PR: merge commit,
-rebase y squash. refiner no hace `fetch` por su cuenta; la cabecera de la lista
-dice cuándo fue el último.
-
-Claude también vive dentro de refiner, uno por worktree. `ctrl+space` te pone a
-escribir en el Claude de este worktree (lo arranca si no está), que ocupa el
-sitio del árbol y el diff; la misma tecla dentro te devuelve a los archivos, con
-el foco donde lo tenías. Dentro, todas las teclas son de Claude (`ctrl+c`
-incluido) menos `ctrl+space` y `ctrl+↑↓`. Cada worktree se abre como lo dejaste:
-en su Claude o en sus archivos. Claude sigue vivo al cambiar de worktree y se
-cierra con refiner.
-
-El panel dice qué hace el Claude de cada worktree: `◐ working`, `▲ needs you`
-(un permiso o una pregunta), `✓ finished` (hasta que entras a verlo) o `✳ idle`.
-Lo sabe por unos hooks de Claude Code que refiner le pasa con `--settings`, sin
-tocar tu configuración. Si uno que no estás mirando te necesita o termina, avisa
-también con `notify-send`.
-
-Con `a`, en cambio, Claude se abre en una ventana de terminal
-nueva, en su carpeta, con `claude -n <worktree>`. Si ese worktree ya tiene una
-conversación guardada, añade `-c` para retomarla; así cada worktree tiene la suya.
-La ventana es independiente: cerrar refiner o cambiar de worktree no la cierra. La terminal sale de `$TERMINAL` (o `terminal` en `config.toml`).
-
-Para crear uno: `n` en el menú de `W` pide el nombre de la rama y lo crea al lado
-del repo principal (`../<repo>-<rama>`, fuera de él para que lo que haga un agente
-ahí no refresque la vista del principal), y refiner entra en él. Si la rama no
-existe, sale de la rama base (`origin/main`…) sin upstream, para que un `git pull`
-no te traiga main; si existe, se hace checkout de ella.
-
-Para limpiar: en el menú de `W`, `D` borra el worktree del cursor y `C` todos los mergeados que estén
-limpios. La rama se borra con ellos solo si está mergeada. Nunca se fuerza: un
-worktree con cambios sin commitear no se toca. Y como `.refiner/` suele estar
-ignorado por git (y git borra lo ignorado sin preguntar), la confirmación avisa si
-hay threads abiertos; `C` se salta esos worktrees.
-
-## Teclas
-
-Esta tabla es el mismo contenido que te enseña `k` dentro de la app, en el mismo
-orden. La fuente de verdad es [`src/keymap.ts`](src/keymap.ts).
-
-**Paneles**
-
-| Tecla | Acción |
-|-------|--------|
-| `← →` | Mover el foco entre paneles: árbol │ diff |
-| `b` | Auto-ocultar el árbol mientras el diff tiene el foco |
-| `[` `]` | Estrechar / ensanchar el árbol |
-
-**Árbol de ficheros**
-
-| Tecla | Acción |
-|-------|--------|
-| `↑ ↓` | Navegar (da la vuelta) |
-| `enter` | Expandir o plegar una carpeta · enfocar el diff en un fichero |
-| `tab` | Cambiar entre CHANGES y ALL — ALL lista todo el repo, para poder leer y comentar ficheros que nadie ha tocado |
-| `space` | Stage / unstage del fichero entero |
-| `p` · `⌃p` | Fuzzy finder de ficheros — términos separados por espacios, sin importar el orden |
-
-**Diff**
-
-| Tecla | Acción |
-|-------|--------|
-| `↑ ↓` | Scroll — también por las filas de las tarjetas |
-| `⇧↑ ⇧↓` | Extender una selección multilínea |
-| `⌃u ⌃d` | Media página arriba / abajo (también `pgup` / `pgdn`) |
-| `home` / `end` | Ir a la primera / última fila (`G` también va al final) |
-| `h` / `H` | Saltar al siguiente / anterior hunk — el siguiente bloque de líneas cambiadas, dando la vuelta al llegar al final |
-| `space` | Stage / unstage de la línea, o de toda la selección (las tarjetas se saltan) |
-| `enter` | Ir a la tarjeta del thread de esta línea, o empezar uno nuevo sobre la selección |
-| `tab` | Ciclar la vista: DIFF → SPLIT → NORMAL |
-| `e` | Abrir el fichero en tu editor, en la línea del cursor |
-
-**Threads de revisión**
-
-| Tecla | Acción |
-|-------|--------|
-| `enter` | Sobre una tarjeta: desplegarla o plegarla — plegada enseña la cabecera y una línea de preview |
-| `r` | Sobre una tarjeta: responder — el textarea se abre justo debajo |
-| `e` | Sobre una tarjeta: editar tu último comentario del thread |
-| `x` | Sobre una tarjeta: resolver el thread, o reabrirlo — resuelto se pliega a una sola fila apagada |
-| `D` | Sobre una tarjeta: borrar el thread entero (pide confirmación) |
-| `R` | Sobre una tarjeta o en la lista: el Claude de este worktree responde ese thread ahí mismo (`/refine-resolve <id>`), arrancándolo si hace falta. Se ve "Claude answering…" hasta que contesta, y "new reply" hasta que lo miras |
-| `z` | Desplegar todas las tarjetas del fichero, o plegarlas todas |
-| `n` / `N` | Siguiente / anterior thread, cruzando ficheros en el orden del árbol |
-| `c` | Listar todos los threads del repo, agrupados por fichero — `enter` salta a la tarjeta, `x` resuelve o reabre, `D` lo borra (pregunta antes), `R` se lo manda a Claude, `o` oculta los resueltos |
-| `alt+enter` | Guardar lo que has escrito (`alt+s` y `⌃s` también valen) |
-| `esc` | Cancelar la escritura |
-
-Las teclas de tarjeta (`enter`, `r`, `e`, `x`, `D`) se resuelven **antes** que las
-globales cuando el cursor está sobre una: ahí `r` es responder y no refrescar, `e` es
-editar y no abrir el editor. Fuera de una tarjeta vuelven a ser las de siempre.
-
-**Sesión**
-
-| Tecla | Acción |
-|-------|--------|
-| `r` | Refrescar — re-lee git y `.refiner/comments.json` |
-| `g` | Abrir lazygit |
-| `ctrl+space` | Escribir en el Claude de este worktree (lo arranca si no está, retomando su última conversación); dentro, la misma tecla vuelve a los archivos — todas las demás teclas son de Claude, `ctrl+c` incluido |
-| `a` | Claude en una terminal nueva, en este worktree y con su nombre — retoma su última conversación |
-| `w` | Mostrar u ocultar el panel de worktrees, a la izquierda del árbol |
-| `ctrl+↑ ctrl+↓` | Worktree anterior / siguiente, desde cualquier sitio, Claude incluido |
-| `W` | Menú de worktrees: `↑↓` elige, `enter` cambia a uno, `n` crea uno, `D` borra uno, `C` borra todos los mergeados limpios, `esc` cierra |
-| `k` | Esta ayuda (`?` también) |
-| `t` | Selector de tema — `↑↓` lo aplica de verdad sobre el diff que tienes detrás, `enter` lo deja puesto, `esc` devuelve el que había |
-| `q` / `esc` | Salir — pide confirmación primero |
-| `⌃c` | Salir inmediatamente, desde donde sea, sin confirmación |
-
-Dentro de cada overlay, además:
-
-- **Picker de ficheros** (`p`): `↑↓` o `⌃p` / `⌃n` para moverte, `enter` abre, `esc`
-  cierra. Todo lo demás va al campo de texto.
-- **Lista de threads** (`c`): se abre sobre el thread bajo el cursor, agrupada por
-  fichero en el orden del árbol, con el badge de severidad de cada uno. `↑↓`,
-  `enter` salta a la tarjeta, `x` resuelve o reabre sin salir, `D` lo borra (pregunta antes), `R` se lo manda a Claude, `o` alterna entre
-  solo abiertos y todos (se recuerda durante la sesión), `esc` o `c` cierran.
-- **Ayuda** (`k`): `↑↓`, `⌃u` / `⌃d`, `home`; `esc`, `k`, `?` o `q` cierran.
-- **Temas** (`t`): `↑↓` previsualiza, `enter` guarda la elección, `esc`, `t` o `q`
-  restauran el tema anterior.
-- **Confirmaciones** (salir, borrar un thread): `y` o `enter` confirman, `n`, `esc`
-  o `q` vuelven.
-
-Los overlays son modales: se tragan cualquier otra tecla en vez de dejarla actuar
-sobre lo que hay detrás.
-
-`r`, `g`, `c`, `p`, `k`, `t`, `b`, `[`, `]`, `q` y las flechas `← →` se resuelven antes que
-el panel enfocado, así que funcionan igual desde el árbol y desde el diff.
-
-`j`/`k` **no** navegan. Eran un alias vim no documentado y `k` hacía falta para la
-ayuda; usa las flechas, `⌃u`/`⌃d`, `home`/`end` o `G`.
-
-## Personalizar
-
-La configuración vive en `~/.config/refiner/config.toml` (o
-`$XDG_CONFIG_HOME/refiner/config.toml`). **Ese fichero no existe hasta que lo creas**
-— refiner nunca lo escribe, solo lo lee al arrancar. Sin él usa los defaults
-(Gruvbox Dark, y `$VISUAL` / `$EDITOR` / `nvim` como editor), y los campos ausentes
-también caen a default, así que puedes poner solo lo que quieras cambiar.
-
-En el repo tienes [`config.example.toml`](config.example.toml) con **todas** las
-claves comentadas y sus valores por defecto:
-
-```bash
-mkdir -p ~/.config/refiner
-cp config.example.toml ~/.config/refiner/config.toml
-```
-
-`refiner --help` te imprime la ruta exacta que está usando.
-
-### Referencia
-
-**Editor y ventanas flotantes**
-
-| Clave | Default | Qué hace |
-|-------|---------|----------|
-| `editor` | `$VISUAL` → `$EDITOR` → `nvim` | Lo que abre `e`. Se parte por espacios: `editor = "code -w"` funciona. |
-| `editor_line` | deducido del binario | Cómo se le pasa la línea: `"plus"` (`nvim +42 fichero`), `"suffix"` (`hx fichero:42`) o `"none"`. Se deduce del nombre del ejecutable — `vi`/`vim`/`nvim`/`emacs`/`emacsclient`/`nano`/`pico`/`micro`/`joe`/`kak` → `plus`; `druk`/`hx`/`helix`/`subl`/`zed`/`code`/`codium`/`cursor` → `suffix`; lo desconocido → `plus`. |
-| `popup_width` | `90` | Ancho de la ventana flotante de `e` y `g`, en % del terminal. Se recorta a 20..100. |
-| `popup_height` | `90` | Alto, igual. |
-
-Solo tmux y zellij respetan `popup_*`: sin multiplexor el proceso hijo se queda la
-pantalla entera y no hay nada que dimensionar.
-
-**Tema**
-
-| Clave | Default | Qué hace |
-|-------|---------|----------|
-| `theme` | `"gruvbox-dark"` | Paleta base: `"gruvbox-dark"`, `"gruvbox-dark-hard"`, `"gruvbox-light"` o `"vesper"`. Un nombre que no existe se ignora y arranca con el default. Lo que elijas con `t` manda sobre esta clave |
-
-**Paleta** — se aplica encima del tema; los nombres describen el ROL, no el color
-(los defaults de la tabla son los de `gruvbox-dark`):
-
-| Clave | Default | Dónde se ve |
-|-------|---------|-------------|
-| `primary` | `#fe8019` | Nombre del repo en el header, borde del header, borde de los modales, badge `?` (untracked) |
-| `accent` | `#fabd2f` | Teclas resaltadas en header y overlays, badge `M`, directorios del árbol, marcador `▶` |
-| `focus` | `#8ec07c` | Borde del panel enfocado, labels de modo del header, badge `R`/`C` |
-| `muted` | `#7c6f64` | Gutter de números, borde del panel inactivo |
-| `foreground` | `#ebdbb2` | Texto por defecto: contexto del diff, cuerpos de comentario, tinte del thumb del minimapa |
-| `add_bg` | `#32361a` | Fondo de las líneas añadidas |
-| `del_bg` | `#402120` | Fondo de las líneas borradas |
-| `add_fg` | `#b8bb26` | Signo `+`, badge `A` |
-| `del_fg` | `#fb4934` | Signo `-`, badge `D`, banner de error, el `lost — was L…` de una tarjeta |
-| `staged_bg` | `#23303d` | Fondo de las líneas que ya están en el índice |
-| `staged_fg` | `#83a598` | Primer plano de esas líneas, y su banda en el minimapa |
-| `thread` | `#4c2b3d` | **Fondo** del gutter en las líneas comentadas, y la banda del minimapa. Tiene que dejar leer texto encima |
-| `thread_label` | `#fbf1c7` | Los números de línea dibujados sobre ese fondo |
-| `thread_marker` | `#d3869b` | El `●` junto a los ficheros con threads en el árbol y la barra `┃` de las tarjetas. Es un **primer plano**: por eso es una clave distinta de `thread`, que es un fondo oscuro |
-| `tree_guide` | `#665c54` | Las líneas `├ └ │` que dibujan la estructura del árbol |
-| `cursor_bg` | `#3c3836` | Fila bajo el cursor |
-| `background` | `#1c2021` | Lienzo de los paneles y fondo de los modales. Los overlays tienen que ser opacos o el diff se transparenta a través de su texto |
-
-Los fondos de add/del son suaves a propósito: el syntax highlighting pinta encima, y
-un fondo saturado taparía los colores de token.
-
-**Sintaxis**
-
-| Clave | Default | Qué hace |
-|-------|---------|----------|
-| `syntax_highlight` | `true` | `false` vuelve al add/del en verde/rojo plano, sin colores de token |
-| `[syntax]` | Gruvbox | Tabla `grupo de captura → color` |
-
-La tabla `[syntax]` se **mezcla** sobre los defaults, así que recolorear un grupo no
-borra el resto. La búsqueda cae por puntos: `keyword.function` usa `keyword` si no
-tiene entrada propia, igual que en los editores — recolorear una cosa son dos líneas,
-no una tabla entera. Los grupos que trae por defecto son `keyword`, `conditional`,
-`repeat`, `label`, `exception`, `function`, `string`, `character`, `literal`,
-`number`, `boolean`, `float`, `constant`, `type`, `constructor`, `attribute`,
-`annotation`, `title`, `variable`, `property`, `parameter`, `field`, `namespace`,
-`module`, `operator`, `text`, `emphasis`, `tag`, `include`, `preproc`, `reference`,
-`uri`, `punctuation` y `comment`.
-
-**Iconos**
-
-| Clave | Default | Qué hace |
-|-------|---------|----------|
-| `[icons] folder_open` | `` — U+F07C, nf-fa-folder_open | Glifo de carpeta abierta en el árbol |
-| `[icons] folder_closed` | `` — U+F07B, nf-fa-folder | Glifo de carpeta cerrada |
-
-Vale cualquier string, emoji incluido: el ancho se mide en celdas y se rellena, así
-que un emoji de 2 celdas no descuadra los nombres.
-
-### Temas
-
-`t` abre el selector. Vienen tres paletas de serie:
-
-| Nombre | Qué es |
-|--------|--------|
-| `gruvbox-dark` | El default: cálido, poco contraste, oscuro |
-| `gruvbox-dark-hard` | El mismo sobre el bg0 *hard* (`#1d2021`), el que traen kitty, alacritty y la mayoría de ports de terminal |
-| `gruvbox-light` | La misma paleta sobre papel, para sitios con luz |
-| `vesper` | Casi monocromo oscuro, con naranja y menta como únicos acentos |
-
-Moverte por la lista **aplica** el tema de verdad: los paneles siguen ahí detrás del
-overlay, que es la única forma de saber si un tema se lee bien en un diff. `enter` lo
-deja puesto y lo recuerda en `state.json`; `esc` devuelve el que tenías.
-
-En el fichero de config, `theme = "vesper"` elige la paleta base de arranque. Manda
-lo último que hayas dicho: si alguna vez elegiste uno con `t`, ese gana; mientras no
-lo hayas hecho, manda el fichero. Las claves de color sueltas (`focus = "#ff00ff"`,
-`[syntax]`) son tuyas y se aplican **encima** de cualquier tema, también al cambiar
-de tema con `t`.
-
-En [`themes/`](themes/) hay además paletas listas para copiar al config —
-`omarchy.toml` es la ochre cálida con la que refiner nació. Solo llevan el chrome;
-los colores de sintaxis caen a los grupos Gruvbox de serie.
-
-### Lenguajes
-
-De OpenTUI vienen **TypeScript** (`.ts .tsx .mts .cts`), **JavaScript**
-(`.js .jsx .mjs .cjs`), **Markdown** (`.md .markdown`) y **Zig** (`.zig`).
-
-Las demás las trae refiner en `assets/parsers/`: **JSON** (`.json`), **TOML**
-(`.toml`), **CSS** (`.css`), **SCSS** (`.scss`), **HTML** (`.html .htm`) y **XML**
-(`.xml .svg`). Van compiladas a WebAssembly y se cargan desde disco, así que
-refiner no hace ninguna petición de red por su cuenta — ni al arrancar ni nunca.
-`scripts/fetch-parsers.ts` las regenera y documenta de dónde sale cada una.
-
-Cualquier otra extensión se muestra sin colorear, sin errores ni ruido.
-
-Si instalas el binario compilado, copia `refiner-assets/` junto a él: ahí viajan
-las gramáticas, y sin ese directorio el highlighting se apaga en silencio.
-
-### Estado
-
-Las preferencias que refiner escribe él mismo van aparte, en
-`~/.config/refiner/state.json`: el ancho del árbol (`[` `]`), el auto-hide (`b`) y el
-tema que hayas elegido con `t`.
-La vista **no** se persiste: cada sesión arranca en DIFF, y CHANGES/ALL tampoco —
-cada sesión arranca en CHANGES.
-
-## Threads y agentes
-
-refiner comparte el store con la extensión **Refiner** de VSCode: los threads viven
-en `.refiner/comments.json` en la raíz del repo, y humanos, editor y agentes leen y
-escriben el mismo fichero. refiner guarda en disco en cuanto creas, editas o borras
-algo — un comentario que solo existiera en memoria sería invisible para los otros dos
-clientes.
-
-Y al revés: **refiner se recarga solo**. Vigila `.refiner/` y `.git/`, así que cuando
-un agente responde a un thread, o haces `git add` en otra terminal, lo ves aparecer
-sin pulsar nada. Conserva dónde estabas — fichero abierto, línea, selección y foco.
-
-Vigila también **el working tree**, así que si un agente edita código el diff se
-actualiza solo. Eso necesita un watch recursivo, y para que un `bun install` no
-provoque una tormenta de recargas, qué rutas ignorar **lo decide git**
-(`git ls-files --others --directory --ignored`) en vez de una lista negra escrita a
-mano: se respeta tu `.gitignore` tal cual. La lista se calcula al arrancar, así que un
-directorio que pase a estar ignorado más tarde no se filtra hasta el siguiente
-lanzamiento.
-
-Mientras estés escribiendo un comentario no se refresca por debajo — sería hostil
-recargar a media redacción, y el store se reconstruiría bajo el textarea. Se guarda el
-evento y se aplica en cuanto guardas o cancelas. Leer sí: con el cursor sobre una
-tarjeta, la respuesta de un agente aparece en ella y el cursor se queda donde estaba.
-Para desactivarlo del todo: `watch = false` en el config.
-
-### Vocabulario
-
-Dos conceptos, y la UI usa siempre estas palabras para no confundirlos:
-
-- **Thread** — está anclado a `(fichero, rango de líneas)`, tiene `status` y
-  contiene **uno o más comentarios**. Es lo que cuenta el header, lo que lista `c`,
-  lo que marca el `●` del árbol y la banda del minimapa, la tarjeta que ves en el
-  diff, y lo que borras con `D` o resuelves con `x`.
-- **Comentario** — un mensaje dentro de un thread: autor, rol y cuerpo. Es lo que
-  añade `r` (responder) y lo que edita `e`.
-
-La cabecera de la tarjeta nombra a quien **abrió** el thread y su severidad; la línea
-de preview cita el **último** comentario, que es lo nuevo. En la lista de `c`, `+2`
-detrás del autor significa que ese thread tiene dos comentarios más además del
-primero. Un thread `[moved]` (`· moved from L38` en su cabecera) es uno cuyo código se
-encontró en otra línea y se reancló solo; uno `[lost]` (`· lost — was L38-40`) es uno
-cuyo fichero ya no existe o cuyo texto no se encuentra. Ninguno desaparece del panel:
-una tarjeta sin línea exacta se coloca bajo la línea anterior más cercana y dice su
-rango (`· L38-40`).
-
-### Esquema de `.refiner/comments.json`
-
-Es un **contrato** compartido con la extensión de VSCode y con los agentes: la forma
-del fichero no es propiedad de ningún cliente, así que ninguno la cambia por su
-cuenta.
-
-```jsonc
-{
-  "version": 1,
-  "threads": [
-    {
-      "id": "t-ms9j4trq-1",
-      "file": "src/app.ts",                    // ruta relativa al repo, con /
-      "range": { "start": 84, "end": 86 },     // 1-based, inclusivo
-      "status": "open",                        // "open" | "resolved"
-      "comments": [
-        {
-          "id": "c-ms9j4trq-2",
-          "author": "angel",                   // libre
-          "role": "user",                      // "user" (humano) | "assistant" (agente)
-          "body": "[suggestion] Usa el índice byFile en lugar de scan completo.",
-          "createdAt": "2026-07-31T22:44:09.025Z"   // ISO-8601
-        }
-      ],
-      "anchor": { "lines": [], "before": [], "after": [] }  // opcional; lo mantienen refiner y VSCode
-    }
-  ]
-}
-```
-
-Reglas del formato:
-
-- **`anchor` es el snapshot de contenido** (las líneas del thread más tres de
-  contexto a cada lado) con el que refiner y la extensión reanclan los threads
-  cuando el código se mueve: los dos lo capturan al crear un thread, lo rellenan si
-  falta y corrigen `range` cuando encuentran el texto en otra línea. Un thread cuyo
-  texto ya no aparece se marca `lost` en el TUI y conserva su `range`. Los
-  agentes **no** lo escriben. Cualquier campo que no reconozcas se conserva.
-- **Serialización**: `JSON.stringify(data, null, 2)` más un `\n` final. Es
-  literalmente lo que escriben refiner y la extensión, así que no se pelean por el
-  whitespace en git; escribe igual desde un agente.
-- **JSON inválido**: refiner enseña un banner de error y arranca con un store vacío;
-  la extensión avisa y se queda con lo último que pudo leer. El fichero no se pierde
-  en ninguno de los dos casos, pero nadie ve los threads hasta arreglarlo.
-- **`range` es 1-based e inclusivo**, sobre el lado NUEVO del diff (los números que
-  ve el humano en el gutter).
-
-Convenciones de severidad (prefijo en `body`, opcional pero recomendado):
-
-- `[must-fix]` — bug, vulnerabilidad o data loss
-- `[suggestion]` — mejora concreta con razón clara
-- `[question]` — algo que no entiendes, pide aclaración
-- `[nit]` — detalle menor pero accionable
-
-### Regla crítica para agentes
-
-**Los agentes NUNCA marcan threads como `resolved` ni los borran.** Cuando un agente
-responde o aplica un cambio, deja `status = "open"` y añade un comentario nuevo
-describiendo qué hizo. **Cerrar es decisión humana** — el humano valida el cambio y
-borra el thread con `D` en refiner, o pulsa ✓ en VSCode.
-
-(En refiner, `x` sobre la tarjeta es lo que escribe `status: "resolved"` — y lo que
-lo deshace. Una tarjeta resuelta se pliega a una fila apagada `┃ ✓ …`; `enter` sigue
-desplegándola.)
-
-### Skills
-
-El repo trae las skills de Claude Code que mueven este flujo, en
-[`skills/`](skills/):
-
-| Skill | Para qué |
-|-------|----------|
-| `refine-review` | Revisar el diff actual y dejar threads nuevos en `.refiner/comments.json`. No toca código. |
-| `refine-resolve` | Leer los threads abiertos (los de código y los de la interfaz), aplicar los cambios pedidos y responder en cada uno. No resuelve ni borra nada. |
-| `refine-web` | Pedirte la URL y abrir Chrome con el overlay de review encima. |
-
-Instalación, desde el clon de refiner:
-
-```bash
-bun run install-skills                    # ~/.claude/skills — todos tus proyectos
-bun run install-skills --project          # ./.claude/skills — solo el repo actual
-bun run install-skills --project ../otro  # ./.claude/skills de otro repo
-bun run install-skills --uninstall        # quitarlas
-```
-
-Instala por symlink, así que un `git pull` de refiner actualiza también las skills.
-Es idempotente: re-ejecutarlo no rompe nada.
-
-Nunca sobrescribe lo que no ha creado él. Si ya tienes un directorio propio con ese
-nombre, se planta y te dice que lo muevas tú — ni siquiera `--force` lo borra,
-porque eso sería tirar trabajo tuyo por un flag. `--force` solo sirve para repuntar
-un symlink que apunte a otro sitio. Y `--uninstall` únicamente borra sus propios
-enlaces.
-
-Si prefieres no depender del clon, copia los directorios de [`skills/`](skills/) a
-mano en lugar de usar el script.
-
-Luego, dentro de Claude Code: `/refine-review` para que revise, `/refine-resolve`
-para que aplique. Después pulsa `r` en refiner y verás sus respuestas.
-
-Las mismas skills sirven si usas la extensión de VSCode: el store es el mismo.
-
-## Review en el navegador
-
-```
-/refine-web localhost:4200      → Chrome se abre sobre tu app con el overlay
-  C · click en un elemento      → thread anclado a ese elemento, con captura
-  … navegas, recargas …         → los pins siguen ahí, en cada página
-/refine-resolve                 → el agente lee la captura, cambia el código,
-                                  re-fotografía el elemento y te contesta
-                                  → el pin se pone verde en el navegador
-```
-
-`refiner web <url>` lanza Chrome (o Chromium, Brave, Edge; `REFINER_CHROME` manda)
-con un **perfil propio por repo** en `~/.config/refiner/chrome/` — tu Chrome de
-siempre no se toca, y como el perfil persiste, haces login en tu app una vez. **No
-hay extensión**: el overlay se inyecta por el protocolo de DevTools en un *mundo
-aislado*, así que sobrevive a cualquier navegación (recargas, rutas de SPA, pestañas
-nuevas), la página no lo ve y su CSP no le afecta.
-
-En la página:
+Sin compilar: `bun run src/index.ts`. El binario, sus assets y las dependencias
+opcionales (tmux, lazygit, tu editor) están en
+[docs/instalacion.md](docs/instalacion.md).
+
+## Las teclas que importan
 
 | Tecla | |
 |-------|-|
-| `C` | modo comentario: click en un elemento; `↑`/`↓` sube al padre / vuelve; `enter` elige el resaltado |
-| `shift+C` | panel con **todos** los threads, agrupados por página; click en uno te lleva |
-| `esc` | cancela / cierra |
-| `⌘↵` | publica el comentario o la respuesta |
+| `space` | Stage / unstage de la línea, la selección o el fichero |
+| `enter` | Abrir un thread en la línea, o desplegar la tarjeta |
+| `r` · `x` · `R` | Sobre una tarjeta: responder · resolver · que Claude lo responda |
+| `c` | Todos los threads del repo |
+| `ctrl+space` | Entrar y salir del Claude de este worktree |
+| `ctrl+↑` `ctrl+↓` | Worktree anterior / siguiente, desde cualquier sitio |
+| `w` · `W` | Panel de worktrees · menú de worktrees |
+| `tab` | DIFF → SPLIT → NORMAL en el diff; CHANGES ↔ ALL en el árbol |
+| `p` | Buscar un fichero |
+| `k` | Todas las demás |
 
-Los pins son morados; verde cuando el agente ya ha respondido y te toca a ti; gris
-los resueltos (ocultos salvo que marques *resolved*). La tarjeta de un thread es la
-misma conversación que en la TUI — markdown, respuestas, ✓ Resolve, Delete con
-confirmación.
+La lista completa: [docs/teclas.md](docs/teclas.md), o `k` dentro de refiner.
 
-**Las páginas son rutas, no URLs.** Un thread en `/users/42/edit` aparece también en
-`/users/7/edit`: los ids (números, UUIDs, hex largo) se colapsan a `:id`, y el host
-y la query se ignoran, para que el mismo thread valga en `localhost:4200` hoy y en
-`:4201` mañana. El hash cuenta si es routing (`#/ruta`).
+## Documentación
 
-**Los threads siguen al elemento.** Lo que se guarda no es "el elemento" — se
-recrea en cada render — sino una huella: test id (`data-testid`, `data-cy`…), id,
-texto, nombre accesible, clases estables (sin las generadas), ruta CSS y posición.
-En cada carga se vota entre candidatos: `exact` si el de siempre sigue ahí,
-`moved` (pin con borde discontinuo) si otro elemento reúne suficientes señales,
-`lost` si nada — entonces el thread queda en el panel, sin pin, y no se pierde.
+- [Uso](docs/uso.md): cómo se lee la pantalla, CHANGES y ALL, worktrees y Claude.
+- [Teclas](docs/teclas.md): todas, por panel.
+- [Threads y agentes](docs/threads.md): el formato de `.refiner/comments.json`, las
+  reglas para agentes y las skills.
+- [Review en el navegador](docs/web.md): `refiner web`.
+- [Personalizar](docs/configuracion.md): `config.toml`, temas, paleta y lenguajes.
+- [Instalar](docs/instalacion.md): el binario compilado y sus assets.
 
-**Del elemento al código.** Al crear un thread refiner pregunta al framework, en
-modo desarrollo, de quién es ese elemento: Angular (`ng.getOwningComponent` → la
-clase por `git grep` → su `templateUrl`, con la línea del elemento), React (fiber →
-componente y `_debugSource`), Vue (`__file`), Svelte (`__svelte_meta`) o los
-atributos de plugins tipo *code inspector* (`data-insp-path`…). Y hace una captura
-del elemento con un recuadro, a `.refiner/shots/` (fuera de git: se autoignora).
-Con eso el agente sabe qué fichero abrir y *ve* lo que tú viste.
-
-**El agente cierra el ciclo con sus propios ojos:**
-
-```bash
-refiner web shot <thread-id>   # reabre la página, re-encuentra el elemento, foto nueva
-refiner web list               # los threads web, una línea JSON cada uno
-```
-
-`shot` reutiliza el Chrome que tengas abierto (mismas cookies) o arranca uno headless
-sobre el mismo perfil, y devuelve `{status, text, shot, before}` para que el agente
-compare antes y después. Si la página no carga lo dice (`error`), en vez de dejar
-que un `lost` parezca "tu cambio borró el elemento".
-
-Los threads van a **`.refiner/web-comments.json`**, con el mismo `Store` que
-`comments.json` — merge con escrituras concurrentes, escritura atómica, modo solo
-lectura si el fichero está roto — y la misma forma, salvo que `file` es la página y
-el destino real va en `web`. Es un fichero aparte porque `comments.json` es un
-contrato con la extensión de VSCode en el que todo thread es fichero + líneas.
+Stack: Bun + [OpenTUI](https://opentui.com) (núcleo nativo en Zig). Port de
+[eleview](https://github.com/ngromero86/eleview) (Go + bubbletea), por
+[Angel Romero](https://github.com/ngromero86) con Claude Code.
 
 ## Desarrollo
 
