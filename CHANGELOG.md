@@ -61,6 +61,10 @@ Como no hay tags todavía, cada versión lista los commits que la componen.
 - **Dentro de un worktree enlazado, stagear o commitear desde fuera no refrescaba
   la vista.** El watcher vigilaba `<root>/.git`, que ahí es un fichero; ahora le
   pregunta a git dónde están el `index` y el `HEAD` de ese worktree.
+- **El entorno de refiner ya no se cuela en lo que abre.** `OTUI_ASSET_ROOT`, que
+  refiner se pone a sí mismo, llegaba al Claude incrustado, a la ventana de `a` y
+  al setup de cada worktree, y rompía cualquier otro programa hecho con OpenTUI
+  (los tests de refiner, sin ir más lejos).
 
 ## [0.2.0] — 2026-09-13
 

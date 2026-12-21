@@ -23,6 +23,7 @@
 import { getTreeSitterClient } from '@opentui/core'
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { setOwnEnv } from './child-env.ts'
 import { LineKind, type Line } from './diff.ts'
 import { expandTabs } from './text.ts'
 
@@ -132,7 +133,7 @@ export function filetypeFor(path: string): string | null {
 export function configureAssetRoot(): void {
   if (process.env['OTUI_ASSET_ROOT']) return
   const root = findAssetRoot()
-  if (root) process.env['OTUI_ASSET_ROOT'] = root
+  if (root) setOwnEnv('OTUI_ASSET_ROOT', root)
 }
 
 const WASM_KEY = 'web-tree-sitter/tree-sitter.wasm'

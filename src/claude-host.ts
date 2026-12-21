@@ -22,6 +22,7 @@ import {
   rgbToHex,
   type CliRenderer,
 } from '@opentui/core'
+import { childEnv } from './child-env.ts'
 import { Focus, type App, type ClaudeHost, type ClaudeState } from './app.ts'
 import { claudeArgv, hasClaudeConversation } from './externals.ts'
 import { clearStaleAnswering } from './threads-ui.ts'
@@ -113,8 +114,7 @@ export class EmbeddedClaude implements ClaudeHost {
     const proc = Bun.spawn(argv, {
       cwd: root,
       env: {
-        ...process.env,
-        ...worktreeEnv(root),
+        ...childEnv(worktreeEnv(root)),
         TERM: 'xterm-256color',
         COLORTERM: 'truecolor',
         REFINER_CLAUDE_STATE: file,
