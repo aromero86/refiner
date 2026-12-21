@@ -1,10 +1,12 @@
 # Uso
 
+[English](../usage.md)
+
 Cómo se lee la pantalla y qué hace cada modo.
 
 ## La pantalla
 
-![refiner con el panel de worktrees, el árbol y el diff con threads](img/hero.webp)
+![refiner con el panel de worktrees, el árbol y el diff con threads](../img/es/hero.webp)
 
 Cabecera: repo · modo · **CHANGES/ALL** · **DIFF/SPLIT/NORMAL** … contadores y el
 recordatorio de `k`. Sin barra de atajos fija: el keymap completo vive detrás de `k`

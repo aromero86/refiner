@@ -1,6 +1,8 @@
 # Instalar
 
-Lo básico está en el [README](../README.md#instalar). Aquí, el binario compilado y las dependencias opcionales.
+[English](../install.md)
+
+Lo básico está en el [README](../../README.es.md#instalar). Aquí, el binario compilado y las dependencias opcionales.
 
 ## Binario compilado
 

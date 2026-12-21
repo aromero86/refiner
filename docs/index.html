@@ -1,13 +1,15 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>refiner — un worktree por tarea, un Claude en cada uno</title>
-<meta name="description" content="refiner crea y prepara un worktree para cada tarea, arranca su Claude Code y te dice cuál trabaja, cuál te necesita y cuál ha terminado. Revisas, iteras y limpias, sin salir del terminal.">
-<meta property="og:title" content="refiner — un worktree por tarea, un Claude en cada uno">
-<meta property="og:description" content="Crea, prepara, delega, revisa e itera sobre varios worktrees a la vez, desde el terminal.">
-<meta property="og:image" content="img/hero.webp">
+<title>refiner — one worktree per task, one Claude in each</title>
+<meta name="description" content="refiner creates and sets up a worktree for each task, starts its Claude Code and tells you which one is working, which one needs you and which one is done. Review, iterate and clean up, without leaving the terminal.">
+<meta property="og:title" content="refiner — one worktree per task, one Claude in each">
+<meta property="og:description" content="Create, set up, delegate, review and iterate across several worktrees at once, from the terminal.">
+<meta property="og:image" content="https://aromero86.github.io/refiner/img/hero.webp">
+<link rel="alternate" hreflang="en" href="https://aromero86.github.io/refiner/">
+<link rel="alternate" hreflang="es" href="https://aromero86.github.io/refiner/es/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231c2021'/%3E%3Cpath d='M9 10h14M9 16h9M9 22h12' stroke='%23fe8019' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
   :root {
@@ -176,6 +178,9 @@
   footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
   footer a { color: var(--dim); }
 
+  .lang { color: var(--mute); font: 13px var(--mono); }
+  .lang b { color: var(--fg); font-weight: 600; }
+  nav .links .lang a { color: var(--dim); }
   @media (max-width: 900px) {
     .loop, .why { grid-template-columns: 1fr 1fr; }
     .feature, .side { grid-template-columns: 1fr; }
@@ -183,7 +188,7 @@
     .side figure { max-width: 420px; }
     .themes, .install { grid-template-columns: 1fr; }
     .keys { grid-template-columns: 1fr 1fr; }
-    nav .links a:not(.gh) { display: none; }
+    nav .links > a:not(.gh) { display: none; }
   }
   @media (max-width: 560px) {
     .loop, .keys, .why, .files { grid-template-columns: 1fr; }
@@ -197,63 +202,64 @@
   <div class="wrap">
     <a class="mark" href="#">refiner<span>_</span></a>
     <div class="links">
-      <a href="#bucle">Cómo funciona</a>
+      <a href="#loop">How it works</a>
       <a href="#worktrees">Worktrees</a>
-      <a href="#iterar">Iterar</a>
-      <a href="#instalar">Instalar</a>
+      <a href="#iterate">Iterate</a>
+      <a href="#install">Install</a>
       <a class="gh" href="https://github.com/aromero86/refiner">GitHub</a>
+      <span class="lang"><b>EN</b> · <a href="es/" hreflang="es">ES</a></span>
     </div>
   </div>
 </nav>
 
 <header class="hero">
   <div class="wrap">
-    <div class="eyebrow">worktrees · agentes · terminal</div>
-    <h1>Un worktree por tarea. <em>Un Claude en cada uno.</em></h1>
-    <p class="lede">refiner crea y prepara un worktree para cada tarea, arranca su Claude y te dice cuál trabaja, cuál te necesita y cuál ha terminado. Revisas su diff, le devuelves comentarios y repites hasta que esté listo. Cuando se mergea, lo limpia. Todo desde el terminal.</p>
+    <div class="eyebrow">worktrees · agents · terminal</div>
+    <h1>One worktree per task. <em>One Claude in each.</em></h1>
+    <p class="lede">refiner creates and sets up a worktree for each task, starts its Claude, and tells you which one is working, which one needs you and which one is done. You review its diff, send comments back and go round again until it's ready. Once it's merged, refiner cleans it up. All from the terminal.</p>
     <div class="cta">
-      <a class="btn primary" href="#instalar">Instalar</a>
-      <a class="btn ghost" href="https://github.com/aromero86/refiner">Ver en GitHub</a>
+      <a class="btn primary" href="#install">Install</a>
+      <a class="btn ghost" href="https://github.com/aromero86/refiner">View on GitHub</a>
     </div>
   </div>
   <div class="shot-hero wrap">
-    <img src="img/hero.webp" width="2400" height="1416" alt="refiner: cinco worktrees con su puerto, su setup y el estado de su Claude, junto al diff con threads de revisión">
+    <img src="img/hero.webp" width="2400" height="1416" alt="refiner: five worktrees with their port, their setup and what their Claude is doing, next to a diff with review threads">
   </div>
 </header>
 
-<section id="bucle">
+<section id="loop">
   <div class="wrap">
-    <h2>De la tarea al merge, en un solo sitio</h2>
-    <p class="sub">Varias tareas a la vez, cada una aislada en su worktree con su rama, sus dependencias, su puerto y su Claude. Tú vas de una a otra con una tecla.</p>
+    <h2>From task to merge, in one place</h2>
+    <p class="sub">Several tasks at once, each isolated in its own worktree with its branch, its dependencies, its ports and its Claude. You move between them with one key.</p>
     <div class="loop">
       <div class="step">
-        <h3>Crea</h3>
-        <p>Un nombre y ya: la rama sale de <code>origin/main</code>, sin upstream, y refiner entra en el worktree nuevo.</p>
+        <h3>Create</h3>
+        <p>Type a name and that's it: the branch starts from <code>origin/main</code>, with no upstream, and refiner moves into the new worktree.</p>
         <div class="k"><kbd>W</kbd> <kbd>n</kbd></div>
       </div>
       <div class="step">
-        <h3>Prepara</h3>
-        <p>Instala dependencias, copia el <code>.env</code> y le da un puerto propio. Lo dice el repo, en ficheros que se commitean.</p>
+        <h3>Set up</h3>
+        <p>Installs dependencies, copies <code>.env</code> and gives it ports of its own. The repo says how, in files you commit.</p>
         <div class="k"><code>refiner.toml</code></div>
       </div>
       <div class="step">
-        <h3>Delega</h3>
-        <p>Su Claude arranca dentro de refiner y retoma su conversación. Una tecla para entrar, la misma para salir.</p>
+        <h3>Delegate</h3>
+        <p>Its Claude starts inside refiner and picks up its last conversation. One key to go in, the same key to come back.</p>
         <div class="k"><kbd>ctrl+space</kbd></div>
       </div>
       <div class="step">
-        <h3>Vigila</h3>
-        <p>Cada worktree dice si su Claude trabaja, te necesita o ha terminado. Si no lo estás mirando, te avisa.</p>
+        <h3>Watch</h3>
+        <p>Each worktree says whether its Claude is working, needs you or is done. If you're not looking, it lets you know.</p>
         <div class="k"><kbd>w</kbd> <kbd>ctrl+↑↓</kbd></div>
       </div>
       <div class="step">
-        <h3>Itera</h3>
-        <p>Comentas sobre la línea, Claude aplica el cambio y te contesta en el thread. Repites hasta que esté bien.</p>
+        <h3>Iterate</h3>
+        <p>You comment on the line, Claude makes the change and answers in the thread. Repeat until it's right.</p>
         <div class="k"><kbd>enter</kbd> <kbd>R</kbd></div>
       </div>
       <div class="step">
-        <h3>Integra y limpia</h3>
-        <p>Stageas línea a línea y commiteas. Cuando la rama se mergea, su tarjeta lo dice y una tecla borra el worktree.</p>
+        <h3>Ship and clean up</h3>
+        <p>Stage line by line and commit. Once the branch is merged, its card says so and one key removes the worktree.</p>
         <div class="k"><kbd>space</kbd> <kbd>C</kbd></div>
       </div>
     </div>
@@ -264,9 +270,9 @@
   <div class="wrap">
     <div class="side">
       <div>
-        <div class="tag">Automatización</div>
-        <h3>Worktrees que se preparan solos</h3>
-        <p>Un worktree recién creado no tiene dependencias, ni <code>.env</code>, ni un puerto libre. El repo dice qué necesita, y refiner lo hace al crearlo y al borrarlo. Todo el equipo tiene los mismos worktrees.</p>
+        <div class="tag">Automation</div>
+        <h3>Worktrees that set themselves up</h3>
+        <p>A fresh worktree has no dependencies, no <code>.env</code> and no free port. The repo says what it needs, and refiner does it when the worktree is created and when it's removed. The whole team gets the same worktrees.</p>
         <div class="files">
           <div class="file">
             <header>refiner.toml</header>
@@ -276,27 +282,27 @@ archive = <span class="s">"docker compose down"</span></pre>
           </div>
           <div class="file">
             <header>.worktreeinclude</header>
-<pre><span class="c"># ignorados que se copian</span>
+<pre><span class="c"># ignored files to copy</span>
 .env
 .env.local</pre>
           </div>
         </div>
         <ul class="facts">
-          <li><code>setup</code><span>Corre en segundo plano al crear el worktree. Entras enseguida y su tarjeta dice cómo va.</span></li>
-          <li><code>$REFINER_PORT</code><span>Diez puertos para cada worktree, siempre los mismos. Varios <code>dev</code> a la vez, sin choques.</span></li>
-          <li><code>archive</code><span>Antes de borrar un worktree: para sus contenedores, libera lo suyo.</span></li>
+          <li><code>setup</code><span>Runs in the background when the worktree is created. You're in right away, and its card shows how it's going.</span></li>
+          <li><code>$REFINER_PORT</code><span>Ten ports per worktree, always the same ones. Several <code>dev</code> servers at once, no clashes.</span></li>
+          <li><code>archive</code><span>Before a worktree is removed: stop its containers, free what it holds.</span></li>
         </ul>
       </div>
-      <figure><img src="img/panel.webp" width="600" height="810" loading="lazy" alt="Panel de worktrees: puerto de cada uno, setup en marcha, Claude trabajando y terminado, rama mergeada"></figure>
+      <figure><img src="img/panel.webp" width="600" height="810" loading="lazy" alt="Worktree panel: each one's port, a setup running, Claude working and done, a merged branch"></figure>
     </div>
 
     <div class="feature">
       <div class="head">
-        <div class="tag">Visibilidad</div>
-        <h3>Varios agentes a la vez, y sabes qué hace cada uno</h3>
+        <div class="tag">Visibility</div>
+        <h3>Several agents at once, and you know what each one is doing</h3>
       </div>
       <div class="body">
-        <p>Cada worktree es una tarjeta: su rama, su puerto, sus cambios, si ya está mergeado y qué hace su Claude. Lo sabe por los hooks de Claude Code, sin tocar tu configuración.</p>
+        <p>Each worktree is a card: its branch, its port, its changes, whether it's merged, and what its Claude is doing. refiner knows from Claude Code's hooks, without touching your settings.</p>
         <div class="states">
           <span class="pill" style="color:var(--yellow)">⠹ working</span>
           <span class="pill" style="color:var(--red)">● needs you</span>
@@ -306,35 +312,35 @@ archive = <span class="s">"docker compose down"</span></pre>
           <span class="pill" style="color:var(--green)">✓ merged</span>
         </div>
         <ul>
-          <li><kbd>ctrl+↑↓</kbd> Al worktree anterior o siguiente, desde cualquier sitio. Cada uno se abre como lo dejaste.</li>
-          <li><kbd>W</kbd> Crear, cambiar, borrar, o limpiar todos los mergeados de una vez.</li>
+          <li><kbd>ctrl+↑↓</kbd> To the previous or next worktree, from anywhere. Each one opens the way you left it.</li>
+          <li><kbd>W</kbd> Create, switch, delete, or clean up every merged one at once.</li>
         </ul>
       </div>
     </div>
 
     <div class="feature">
       <div class="head">
-        <div class="tag">Claude Code dentro</div>
-        <h3>Una tecla para entrar, la misma para salir</h3>
+        <div class="tag">Claude Code inside</div>
+        <h3>One key to go in, the same key to come back</h3>
       </div>
       <div class="body">
-        <p><kbd>ctrl+space</kbd> te pone a escribir en el Claude de este worktree: lo arranca si hace falta y retoma su conversación. La misma tecla te devuelve a los ficheros, con el foco donde lo tenías.</p>
-        <p>Dentro, todas las teclas son de Claude menos dos: la de salir y <kbd>ctrl+↑↓</kbd>, para saltar al Claude de otro worktree.</p>
+        <p><kbd>ctrl+space</kbd> puts you in this worktree's Claude: it starts it if needed and resumes its conversation. The same key takes you back to your files, with the focus where you left it.</p>
+        <p>Inside, every key belongs to Claude except two: the one to leave, and <kbd>ctrl+↑↓</kbd> to jump to another worktree's Claude.</p>
       </div>
-      <figure><img src="img/claude-crop.webp" width="2555" height="780" loading="lazy" alt="Claude Code dentro de refiner"></figure>
+      <figure><img src="img/claude-crop.webp" width="2555" height="700" loading="lazy" alt="Claude Code inside refiner"></figure>
     </div>
   </div>
 </section>
 
-<section id="iterar">
+<section id="iterate">
   <div class="wrap">
     <div class="feature">
       <div class="head">
-        <div class="tag">Iterar</div>
-        <h3>Revisa sobre el código, no en un chat</h3>
+        <div class="tag">Iterate</div>
+        <h3>Review on the code, not in a chat</h3>
       </div>
       <div class="body">
-        <p>Un thread se ancla a la línea o a la selección y vive en <code>.refiner/comments.json</code>, dentro del repo. Tú, la extensión de VSCode y cualquier agente leéis y escribís el mismo fichero, y refiner se recarga solo cuando alguien lo toca.</p>
+        <p>A thread is anchored to a line or a selection and lives in <code>.refiner/comments.json</code>, inside the repo. You, the VSCode extension and any agent read and write the same file, and refiner reloads on its own whenever someone touches it.</p>
         <div class="states">
           <span class="pill" style="color:var(--fg)">○ pending</span>
           <span class="pill" style="color:var(--aqua)">Claude answering…</span>
@@ -342,44 +348,44 @@ archive = <span class="s">"docker compose down"</span></pre>
           <span class="pill" style="color:var(--mute)">✓ resolved</span>
         </div>
         <ul>
-          <li><kbd>R</kbd> El Claude de este worktree aplica lo que pides y te contesta en el thread.</li>
-          <li><kbd>c</kbd> Todos los threads del repo y en qué estado está cada uno.</li>
-          <li><kbd>x</kbd> Un agente nunca cierra un thread: lo cierras tú.</li>
+          <li><kbd>R</kbd> This worktree's Claude makes the change you asked for and answers in the thread.</li>
+          <li><kbd>c</kbd> Every thread in the repo, and where each one stands.</li>
+          <li><kbd>x</kbd> An agent never closes a thread: you do.</li>
         </ul>
       </div>
-      <figure><img src="img/threads-crop.webp" width="1900" height="690" loading="lazy" alt="Lista de threads con sus estados"></figure>
+      <figure><img src="img/threads-crop.webp" width="1900" height="690" loading="lazy" alt="Thread list with each thread's state"></figure>
     </div>
 
     <div class="feature">
       <div class="head">
         <div class="tag">Staging</div>
-        <h3>Commits limpios sin salir del diff</h3>
+        <h3>Clean commits without leaving the diff</h3>
       </div>
       <div class="body">
-        <p><kbd>space</kbd> stagea la línea o la selección: refiner construye el patch y se lo pasa a <code>git apply --cached</code>. Un cambio grande de un agente se parte en commits que se entienden.</p>
-        <p>Diff unificado, SPLIT o el fichero tal cual, con syntax highlighting, y un minimapa que dice dónde hay cambios, staging y threads.</p>
+        <p><kbd>space</kbd> stages the line or the selection: refiner builds the patch and hands it to <code>git apply --cached</code>. A big change from an agent splits into commits that make sense.</p>
+        <p>Unified diff, SPLIT, or the file as it ends up, with syntax highlighting and a minimap showing where the changes, the staging and the threads are.</p>
       </div>
-      <figure><img src="img/split-crop.webp" width="2620" height="840" loading="lazy" alt="Vista SPLIT con threads"></figure>
+      <figure><img src="img/split-crop.webp" width="2620" height="840" loading="lazy" alt="SPLIT view with threads"></figure>
     </div>
   </div>
 </section>
 
 <section>
   <div class="wrap">
-    <h2>Por qué en el terminal</h2>
-    <p class="sub">refiner no sustituye nada de lo que ya usas: se pone encima.</p>
+    <h2>Why the terminal</h2>
+    <p class="sub">refiner doesn't replace anything you already use: it sits on top of it.</p>
     <div class="why">
       <div>
-        <h3>Tu git y tu Claude Code</h3>
-        <p>Worktrees de git normales y el <code>claude</code> que ya tienes, con tu cuenta y tu configuración. Si cierras refiner, todo sigue ahí.</p>
+        <h3>Your git and your Claude Code</h3>
+        <p>Plain git worktrees and the <code>claude</code> you already have, with your account and your settings. Close refiner and it's all still there.</p>
       </div>
       <div>
-        <h3>La configuración vive en el repo</h3>
-        <p><code>refiner.toml</code>, <code>.worktreeinclude</code> y los threads se commitean. El equipo comparte cómo se prepara un worktree y qué se está revisando.</p>
+        <h3>The setup lives in the repo</h3>
+        <p><code>refiner.toml</code>, <code>.worktreeinclude</code> and the threads are committed. The team shares how a worktree gets set up and what's under review.</p>
       </div>
       <div>
-        <h3>Teclado, Linux y macOS</h3>
-        <p>Dentro de tmux, por SSH o en tu terminal de siempre. No hace falta el ratón ni una app de escritorio.</p>
+        <h3>Keyboard, Linux and macOS</h3>
+        <p>Inside tmux, over SSH, or in your usual terminal. No mouse needed, no desktop app.</p>
       </div>
     </div>
   </div>
@@ -387,73 +393,73 @@ archive = <span class="s">"docker compose down"</span></pre>
 
 <section class="center">
   <div class="wrap">
-    <h2>También en el navegador</h2>
-    <p class="sub"><code>refiner web localhost:4200</code> abre Chrome sobre tu app con un overlay estilo Figma. <kbd>C</kbd>, click en un elemento, y el thread queda pegado a él, con una captura y el fichero del componente. El agente lo arregla y vuelve a fotografiarlo para comprobarlo.</p>
+    <h2>In the browser too</h2>
+    <p class="sub"><code>refiner web localhost:4200</code> opens Chrome on your app with a Figma-style overlay. <kbd>C</kbd>, click an element, and the thread sticks to it, with a screenshot and the component's source file. The agent fixes it and takes a new screenshot to check.</p>
   </div>
 </section>
 
 <section>
   <div class="wrap center">
-    <h2>A tu gusto</h2>
-    <p class="sub">Cuatro temas de serie que <kbd>t</kbd> prueba en vivo sobre tu diff, paleta y sintaxis configurables, tu editor en la línea del cursor y lazygit en una ventana flotante.</p>
+    <h2>Make it yours</h2>
+    <p class="sub">Four built-in themes that <kbd>t</kbd> previews live on your diff, a configurable palette and syntax colors, your editor at the cursor's line and lazygit in a floating window.</p>
   </div>
   <div class="wrap themes">
-    <figure><img src="img/light.webp" width="2400" height="1416" loading="lazy" alt="Tema gruvbox-light"><figcaption>gruvbox-light</figcaption></figure>
-    <figure><img src="img/vesper.webp" width="2400" height="1416" loading="lazy" alt="Tema vesper"><figcaption>vesper</figcaption></figure>
+    <figure><img src="img/light.webp" width="2400" height="1416" loading="lazy" alt="gruvbox-light theme"><figcaption>gruvbox-light</figcaption></figure>
+    <figure><img src="img/vesper.webp" width="2400" height="1416" loading="lazy" alt="vesper theme"><figcaption>vesper</figcaption></figure>
   </div>
 </section>
 
-<section id="teclas">
+<section id="keys">
   <div class="wrap">
-    <h2>Las teclas que importan</h2>
-    <p class="sub">Sin barra de atajos ocupando una fila: el resto está detrás de <kbd>k</kbd>.</p>
+    <h2>The keys that matter</h2>
+    <p class="sub">No shortcut bar eating a row: everything else is behind <kbd>k</kbd>.</p>
     <div class="keys">
-      <div><kbd>W</kbd><span>menú de worktrees</span></div>
-      <div><kbd>ctrl+↑↓</kbd><span>cambiar de worktree</span></div>
-      <div><kbd>ctrl+space</kbd><span>entrar y salir de Claude</span></div>
-      <div><kbd>w</kbd><span>panel de worktrees</span></div>
-      <div><kbd>enter</kbd><span>nuevo thread · abrir tarjeta</span></div>
-      <div><kbd>R</kbd><span>que Claude lo responda</span></div>
-      <div><kbd>r</kbd><span>responder</span></div>
-      <div><kbd>x</kbd><span>resolver</span></div>
-      <div><kbd>c</kbd><span>todos los threads</span></div>
+      <div><kbd>W</kbd><span>worktree menu</span></div>
+      <div><kbd>ctrl+↑↓</kbd><span>switch worktree</span></div>
+      <div><kbd>ctrl+space</kbd><span>in and out of Claude</span></div>
+      <div><kbd>w</kbd><span>worktree panel</span></div>
+      <div><kbd>enter</kbd><span>new thread · open card</span></div>
+      <div><kbd>R</kbd><span>have Claude answer it</span></div>
+      <div><kbd>r</kbd><span>reply</span></div>
+      <div><kbd>x</kbd><span>resolve</span></div>
+      <div><kbd>c</kbd><span>every thread</span></div>
       <div><kbd>space</kbd><span>stage / unstage</span></div>
       <div><kbd>tab</kbd><span>DIFF · SPLIT · NORMAL</span></div>
-      <div><kbd>k</kbd><span>todas las demás</span></div>
+      <div><kbd>k</kbd><span>everything else</span></div>
     </div>
   </div>
 </section>
 
-<section id="instalar">
+<section id="install">
   <div class="wrap">
-    <h2>Instalar</h2>
-    <p class="sub">Compila un binario único y lo deja en tu <code>PATH</code>. Las skills le enseñan a Claude Code a revisar y a resolver threads.</p>
+    <h2>Install</h2>
+    <p class="sub">Builds a single binary and puts it on your <code>PATH</code>. The skills teach Claude Code to review and to resolve threads.</p>
     <div class="install">
       <div class="term">
-        <header><span>instalar</span><button class="copy-btn" data-copy="install">Copiar</button></header>
-<pre id="install"><span class="p">$ </span>git clone https://github.com/aromero86/refiner
+        <header><span>install</span><button class="copy-btn" data-copy="install-cmds">Copy</button></header>
+<pre id="install-cmds"><span class="p">$ </span>git clone https://github.com/aromero86/refiner
 <span class="p">$ </span>cd refiner && bun install
 <span class="p">$ </span>bun run install-local
 <span class="p">$ </span>bun run install-skills</pre>
       </div>
       <div class="term">
-        <header><span>usar</span><button class="copy-btn" data-copy="use">Copiar</button></header>
-<pre id="use"><span class="c"># en cualquier repo git</span>
+        <header><span>use</span><button class="copy-btn" data-copy="use">Copy</button></header>
+<pre id="use"><span class="c"># in any git repo</span>
 <span class="p">$ </span>refiner
-<span class="c"># la rama actual contra main</span>
+<span class="c"># the current branch against main</span>
 <span class="p">$ </span>refiner main
-<span class="c"># review de la interfaz</span>
+<span class="c"># UI review</span>
 <span class="p">$ </span>refiner web localhost:4200</pre>
       </div>
     </div>
-    <p class="req">Requiere <a href="https://bun.sh">Bun</a> 1.3+ y git. Claude Code, tmux o zellij y lazygit son opcionales: refiner los usa si están.</p>
+    <p class="req">Needs <a href="https://bun.sh">Bun</a> 1.3+ and git. Claude Code, tmux or zellij and lazygit are optional: refiner uses them when they're there.</p>
   </div>
 </section>
 
 <footer>
   <div class="wrap">
     <span>refiner · MIT · Bun + <a href="https://opentui.com">OpenTUI</a></span>
-    <span><a href="https://github.com/aromero86/refiner">GitHub</a> · <a href="https://github.com/aromero86/refiner/tree/master/docs">Documentación</a></span>
+    <span><a href="https://github.com/aromero86/refiner">GitHub</a> · <a href="https://github.com/aromero86/refiner/tree/master/docs">Docs</a></span>
   </div>
 </footer>
 
@@ -465,8 +471,8 @@ archive = <span class="s">"docker compose down"</span></pre>
         .map((n) => n.textContent).join('')
         .split('\n').filter((l) => !l.startsWith('#')).join('\n')
       await navigator.clipboard.writeText(text)
-      b.textContent = 'Copiado'
-      setTimeout(() => (b.textContent = 'Copiar'), 1500)
+      b.textContent = 'Copied'
+      setTimeout(() => (b.textContent = 'Copy'), 1500)
     })
   }
 </script>

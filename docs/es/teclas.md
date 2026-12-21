@@ -1,7 +1,9 @@
 # Teclas
 
+[English](../keys.md)
+
 Esta tabla es el mismo contenido que te enseña `k` dentro de la app, en el mismo
-orden. La fuente de verdad es [`src/keymap.ts`](src/keymap.ts).
+orden. La fuente de verdad es [`src/keymap.ts`](../../src/keymap.ts).
 
 **Paneles**
 

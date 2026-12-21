@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>refiner — un worktree por tarea, un Claude en cada uno</title>
+<meta name="description" content="refiner crea y prepara un worktree para cada tarea, arranca su Claude Code y te dice cuál trabaja, cuál te necesita y cuál ha terminado. Revisas, iteras y limpias, sin salir del terminal.">
+<meta property="og:title" content="refiner — un worktree por tarea, un Claude en cada uno">
+<meta property="og:description" content="Crea, prepara, delega, revisa e itera sobre varios worktrees a la vez, desde el terminal.">
+<meta property="og:image" content="https://aromero86.github.io/refiner/img/es/hero.webp">
+<link rel="alternate" hreflang="en" href="https://aromero86.github.io/refiner/">
+<link rel="alternate" hreflang="es" href="https://aromero86.github.io/refiner/es/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231c2021'/%3E%3Cpath d='M9 10h14M9 16h9M9 22h12' stroke='%23fe8019' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #161819;
+    --panel: #1c2021;
+    --raise: #232829;
+    --line: #32302f;
+    --fg: #ebdbb2;
+    --dim: #a89984;
+    --mute: #7c6f64;
+    --orange: #fe8019;
+    --yellow: #fabd2f;
+    --aqua: #8ec07c;
+    --green: #b8bb26;
+    --pink: #d3869b;
+    --blue: #83a598;
+    --red: #fb4934;
+    --mono: "JetBrains Mono", "JetBrainsMono Nerd Font", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 17px/1.6 var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; }
+  img { display: block; max-width: 100%; height: auto; }
+  .wrap { width: min(1180px, 100% - 48px); margin: 0 auto; }
+
+  nav {
+    position: sticky; top: 0; z-index: 10;
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--line);
+  }
+  nav .wrap { display: flex; align-items: center; height: 60px; gap: 28px; }
+  .mark { font: 700 19px var(--mono); color: var(--orange); text-decoration: none; letter-spacing: -.02em; }
+  .mark span { color: var(--mute); font-weight: 400; }
+  nav .links { margin-left: auto; display: flex; gap: 24px; font-size: 15px; }
+  nav .links a { color: var(--dim); text-decoration: none; }
+  nav .links a:hover { color: var(--fg); }
+
+  header.hero { padding: 88px 0 40px; text-align: center; position: relative; }
+  header.hero::before {
+    content: ""; position: absolute; inset: -40px 0 auto; height: 620px; z-index: -1;
+    background:
+      radial-gradient(600px 300px at 50% 30%, rgba(254,128,25,.13), transparent 70%),
+      radial-gradient(500px 260px at 75% 60%, rgba(142,192,124,.08), transparent 70%);
+  }
+  .eyebrow { font: 500 13px var(--mono); color: var(--aqua); letter-spacing: .08em; text-transform: uppercase; }
+  h1 {
+    font: 800 clamp(38px, 6vw, 68px)/1.05 var(--sans);
+    letter-spacing: -.035em; margin: 18px auto 22px; max-width: 920px;
+  }
+  h1 em { font-style: normal; color: var(--orange); }
+  .lede { font-size: clamp(17px, 2vw, 20px); color: var(--dim); max-width: 740px; margin: 0 auto; }
+  .cta { display: flex; justify-content: center; gap: 14px; margin: 36px 0 0; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 22px;
+    border-radius: 10px; font: 600 15px var(--sans); text-decoration: none; border: 1px solid var(--line);
+  }
+  .btn.primary { background: var(--orange); color: #1d2021; border-color: var(--orange); }
+  .btn.primary:hover { background: #ff9440; }
+  .btn.ghost:hover { border-color: var(--mute); }
+  .shot-hero { margin: 64px auto 0; max-width: 1240px; }
+  .shot-hero img { width: 100%; filter: drop-shadow(0 30px 80px rgba(0,0,0,.55)); }
+
+  section { padding: 96px 0; }
+  section + section { border-top: 1px solid var(--line); }
+  h2 { font: 800 clamp(30px, 4vw, 44px)/1.1 var(--sans); letter-spacing: -.03em; margin: 0 0 16px; }
+  .sub { color: var(--dim); max-width: 700px; margin: 0 0 48px; font-size: 18px; }
+  .center { text-align: center; }
+  .center .sub { margin-left: auto; margin-right: auto; }
+
+  kbd {
+    font: 600 .82em var(--mono); color: var(--yellow);
+    background: var(--raise); border: 1px solid var(--line); border-bottom-width: 2px;
+    border-radius: 6px; padding: 1px 7px; white-space: nowrap;
+  }
+  code { font: .9em var(--mono); color: var(--aqua); }
+
+  .loop { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; counter-reset: step; }
+  .step { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 24px; }
+  .step::before { counter-increment: step; content: "0" counter(step); font: 600 13px var(--mono); color: var(--mute); }
+  .step h3 { margin: 10px 0 8px; font-size: 19px; letter-spacing: -.01em; }
+  .step p { margin: 0; color: var(--dim); font-size: 15.5px; }
+  .step .k { margin-top: 18px; }
+  .step:nth-child(1) h3 { color: var(--orange); }
+  .step:nth-child(2) h3 { color: var(--yellow); }
+  .step:nth-child(3) h3 { color: var(--aqua); }
+  .step:nth-child(4) h3 { color: var(--blue); }
+  .step:nth-child(5) h3 { color: var(--pink); }
+  .step:nth-child(6) h3 { color: var(--green); }
+
+  .feature { display: grid; grid-template-columns: 5fr 7fr; gap: 20px 64px; align-items: start; }
+  .feature + .feature { margin-top: 120px; }
+  .feature .head { grid-column: 1; }
+  .feature .body { grid-column: 2; padding-top: 30px; }
+  .tag { font: 600 13px var(--mono); color: var(--orange); letter-spacing: .06em; text-transform: uppercase; }
+  .feature h3 { font: 800 32px/1.15 var(--sans); letter-spacing: -.025em; margin: 10px 0 0; }
+  .feature p { color: var(--dim); margin: 0 0 14px; }
+  .feature ul { list-style: none; padding: 0; margin: 18px 0 0; display: grid; gap: 10px; }
+  .feature li { display: flex; gap: 12px; align-items: baseline; color: var(--fg); font-size: 15.5px; }
+  .feature li kbd, .feature li code { flex: none; }
+  .feature figure {
+    grid-column: 1 / -1; margin: 28px 0 0; border-radius: 14px; overflow: hidden;
+    border: 1px solid var(--line); background: var(--panel);
+    box-shadow: 0 30px 80px rgba(0,0,0,.45);
+  }
+  .feature figure img { width: 100%; }
+
+  .side { display: grid; grid-template-columns: 7fr 4fr; gap: 64px; align-items: center; }
+  .side h3 { font: 800 32px/1.15 var(--sans); letter-spacing: -.025em; margin: 10px 0 16px; }
+  .side p { color: var(--dim); margin: 0 0 14px; }
+  .side figure { margin: 0; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0,0,0,.45); }
+  .side + .feature, .feature + .side { margin-top: 120px; }
+
+  .files { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 26px 0 22px; }
+  .file { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .file header { padding: 8px 14px; border-bottom: 1px solid var(--line); font: 12.5px var(--mono); color: var(--mute); }
+  .file pre { margin: 0; padding: 14px; font: 13.5px/1.7 var(--mono); overflow-x: auto; color: var(--fg); }
+  .file .s { color: var(--green); }
+  .file .k { color: var(--orange); }
+  .file .c { color: var(--mute); }
+  .facts { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+  .facts li { display: flex; gap: 12px; align-items: baseline; font-size: 15.5px; }
+  .facts li code { flex: none; }
+
+  .states { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 4px; }
+  .pill { font: 500 13px var(--mono); padding: 4px 10px; border-radius: 999px; background: var(--raise); border: 1px solid var(--line); }
+
+  .why { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .why div { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 26px; }
+  .why h3 { margin: 0 0 8px; font-size: 19px; }
+  .why p { margin: 0; color: var(--dim); font-size: 15.5px; }
+
+  .themes { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+  .themes figure { margin: 0; }
+  .themes figcaption { margin-top: 10px; text-align: center; font: 14px var(--mono); color: var(--mute); }
+
+  .keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 40px; }
+  .keys div { display: flex; justify-content: space-between; gap: 16px; padding: 14px 0; border-bottom: 1px dashed var(--line); font-size: 15.5px; }
+  .keys span { color: var(--dim); text-align: right; }
+
+  .install { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+  .term { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .term header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 18px; border-bottom: 1px solid var(--line); font: 13px var(--mono); color: var(--mute);
+  }
+  .term pre { margin: 0; padding: 20px 22px; font: 14.5px/1.75 var(--mono); overflow-x: auto; }
+  .term .c { color: var(--mute); }
+  .term .p { color: var(--orange); user-select: none; }
+  .copy-btn {
+    font: 600 12px var(--sans); color: var(--dim); background: var(--raise);
+    border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer;
+  }
+  .copy-btn:hover { color: var(--fg); }
+  .req { margin-top: 18px; color: var(--mute); font-size: 15px; }
+
+  footer { border-top: 1px solid var(--line); padding: 40px 0 56px; color: var(--mute); font-size: 14.5px; }
+  footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
+  footer a { color: var(--dim); }
+
+  .lang { color: var(--mute); font: 13px var(--mono); }
+  .lang b { color: var(--fg); font-weight: 600; }
+  nav .links .lang a { color: var(--dim); }
+  @media (max-width: 900px) {
+    .loop, .why { grid-template-columns: 1fr 1fr; }
+    .feature, .side { grid-template-columns: 1fr; }
+    .feature .head, .feature .body { grid-column: 1; padding-top: 0; }
+    .side figure { max-width: 420px; }
+    .themes, .install { grid-template-columns: 1fr; }
+    .keys { grid-template-columns: 1fr 1fr; }
+    nav .links > a:not(.gh) { display: none; }
+  }
+  @media (max-width: 560px) {
+    .loop, .keys, .why, .files { grid-template-columns: 1fr; }
+    section { padding: 72px 0; }
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="mark" href="#">refiner<span>_</span></a>
+    <div class="links">
+      <a href="#bucle">Cómo funciona</a>
+      <a href="#worktrees">Worktrees</a>
+      <a href="#iterar">Iterar</a>
+      <a href="#instalar">Instalar</a>
+      <a class="gh" href="https://github.com/aromero86/refiner">GitHub</a>
+      <span class="lang"><a href="../" hreflang="en">EN</a> · <b>ES</b></span>
+    </div>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="eyebrow">worktrees · agentes · terminal</div>
+    <h1>Un worktree por tarea. <em>Un Claude en cada uno.</em></h1>
+    <p class="lede">refiner crea y prepara un worktree para cada tarea, arranca su Claude y te dice cuál trabaja, cuál te necesita y cuál ha terminado. Revisas su diff, le devuelves comentarios y repites hasta que esté listo. Cuando se mergea, lo limpia. Todo desde el terminal.</p>
+    <div class="cta">
+      <a class="btn primary" href="#instalar">Instalar</a>
+      <a class="btn ghost" href="https://github.com/aromero86/refiner">Ver en GitHub</a>
+    </div>
+  </div>
+  <div class="shot-hero wrap">
+    <img src="../img/es/hero.webp" width="2400" height="1416" alt="refiner: cinco worktrees con su puerto, su setup y el estado de su Claude, junto al diff con threads de revisión">
+  </div>
+</header>
+
+<section id="bucle">
+  <div class="wrap">
+    <h2>De la tarea al merge, en un solo sitio</h2>
+    <p class="sub">Varias tareas a la vez, cada una aislada en su worktree con su rama, sus dependencias, su puerto y su Claude. Tú vas de una a otra con una tecla.</p>
+    <div class="loop">
+      <div class="step">
+        <h3>Crea</h3>
+        <p>Un nombre y ya: la rama sale de <code>origin/main</code>, sin upstream, y refiner entra en el worktree nuevo.</p>
+        <div class="k"><kbd>W</kbd> <kbd>n</kbd></div>
+      </div>
+      <div class="step">
+        <h3>Prepara</h3>
+        <p>Instala dependencias, copia el <code>.env</code> y le da un puerto propio. Lo dice el repo, en ficheros que se commitean.</p>
+        <div class="k"><code>refiner.toml</code></div>
+      </div>
+      <div class="step">
+        <h3>Delega</h3>
+        <p>Su Claude arranca dentro de refiner y retoma su conversación. Una tecla para entrar, la misma para salir.</p>
+        <div class="k"><kbd>ctrl+space</kbd></div>
+      </div>
+      <div class="step">
+        <h3>Vigila</h3>
+        <p>Cada worktree dice si su Claude trabaja, te necesita o ha terminado. Si no lo estás mirando, te avisa.</p>
+        <div class="k"><kbd>w</kbd> <kbd>ctrl+↑↓</kbd></div>
+      </div>
+      <div class="step">
+        <h3>Itera</h3>
+        <p>Comentas sobre la línea, Claude aplica el cambio y te contesta en el thread. Repites hasta que esté bien.</p>
+        <div class="k"><kbd>enter</kbd> <kbd>R</kbd></div>
+      </div>
+      <div class="step">
+        <h3>Integra y limpia</h3>
+        <p>Stageas línea a línea y commiteas. Cuando la rama se mergea, su tarjeta lo dice y una tecla borra el worktree.</p>
+        <div class="k"><kbd>space</kbd> <kbd>C</kbd></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="worktrees">
+  <div class="wrap">
+    <div class="side">
+      <div>
+        <div class="tag">Automatización</div>
+        <h3>Worktrees que se preparan solos</h3>
+        <p>Un worktree recién creado no tiene dependencias, ni <code>.env</code>, ni un puerto libre. El repo dice qué necesita, y refiner lo hace al crearlo y al borrarlo. Todo el equipo tiene los mismos worktrees.</p>
+        <div class="files">
+          <div class="file">
+            <header>refiner.toml</header>
+<pre><span class="k">[worktree]</span>
+setup = <span class="s">"bun install"</span>
+archive = <span class="s">"docker compose down"</span></pre>
+          </div>
+          <div class="file">
+            <header>.worktreeinclude</header>
+<pre><span class="c"># ignorados que se copian</span>
+.env
+.env.local</pre>
+          </div>
+        </div>
+        <ul class="facts">
+          <li><code>setup</code><span>Corre en segundo plano al crear el worktree. Entras enseguida y su tarjeta dice cómo va.</span></li>
+          <li><code>$REFINER_PORT</code><span>Diez puertos para cada worktree, siempre los mismos. Varios <code>dev</code> a la vez, sin choques.</span></li>
+          <li><code>archive</code><span>Antes de borrar un worktree: para sus contenedores, libera lo suyo.</span></li>
+        </ul>
+      </div>
+      <figure><img src="../img/panel.webp" width="600" height="810" loading="lazy" alt="Panel de worktrees: puerto de cada uno, setup en marcha, Claude trabajando y terminado, rama mergeada"></figure>
+    </div>
+
+    <div class="feature">
+      <div class="head">
+        <div class="tag">Visibilidad</div>
+        <h3>Varios agentes a la vez, y sabes qué hace cada uno</h3>
+      </div>
+      <div class="body">
+        <p>Cada worktree es una tarjeta: su rama, su puerto, sus cambios, si ya está mergeado y qué hace su Claude. Lo sabe por los hooks de Claude Code, sin tocar tu configuración.</p>
+        <div class="states">
+          <span class="pill" style="color:var(--yellow)">⠹ working</span>
+          <span class="pill" style="color:var(--red)">● needs you</span>
+          <span class="pill" style="color:var(--green)">✓ finished</span>
+          <span class="pill" style="color:var(--mute)">· idle</span>
+          <span class="pill" style="color:var(--yellow)">⠹ setting up…</span>
+          <span class="pill" style="color:var(--green)">✓ merged</span>
+        </div>
+        <ul>
+          <li><kbd>ctrl+↑↓</kbd> Al worktree anterior o siguiente, desde cualquier sitio. Cada uno se abre como lo dejaste.</li>
+          <li><kbd>W</kbd> Crear, cambiar, borrar, o limpiar todos los mergeados de una vez.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="feature">
+      <div class="head">
+        <div class="tag">Claude Code dentro</div>
+        <h3>Una tecla para entrar, la misma para salir</h3>
+      </div>
+      <div class="body">
+        <p><kbd>ctrl+space</kbd> te pone a escribir en el Claude de este worktree: lo arranca si hace falta y retoma su conversación. La misma tecla te devuelve a los ficheros, con el foco donde lo tenías.</p>
+        <p>Dentro, todas las teclas son de Claude menos dos: la de salir y <kbd>ctrl+↑↓</kbd>, para saltar al Claude de otro worktree.</p>
+      </div>
+      <figure><img src="../img/es/claude-crop.webp" width="2555" height="780" loading="lazy" alt="Claude Code dentro de refiner"></figure>
+    </div>
+  </div>
+</section>
+
+<section id="iterar">
+  <div class="wrap">
+    <div class="feature">
+      <div class="head">
+        <div class="tag">Iterar</div>
+        <h3>Revisa sobre el código, no en un chat</h3>
+      </div>
+      <div class="body">
+        <p>Un thread se ancla a la línea o a la selección y vive en <code>.refiner/comments.json</code>, dentro del repo. Tú, la extensión de VSCode y cualquier agente leéis y escribís el mismo fichero, y refiner se recarga solo cuando alguien lo toca.</p>
+        <div class="states">
+          <span class="pill" style="color:var(--fg)">○ pending</span>
+          <span class="pill" style="color:var(--aqua)">Claude answering…</span>
+          <span class="pill" style="color:var(--yellow)">● new reply</span>
+          <span class="pill" style="color:var(--mute)">✓ resolved</span>
+        </div>
+        <ul>
+          <li><kbd>R</kbd> El Claude de este worktree aplica lo que pides y te contesta en el thread.</li>
+          <li><kbd>c</kbd> Todos los threads del repo y en qué estado está cada uno.</li>
+          <li><kbd>x</kbd> Un agente nunca cierra un thread: lo cierras tú.</li>
+        </ul>
+      </div>
+      <figure><img src="../img/es/threads-crop.webp" width="1900" height="690" loading="lazy" alt="Lista de threads con sus estados"></figure>
+    </div>
+
+    <div class="feature">
+      <div class="head">
+        <div class="tag">Staging</div>
+        <h3>Commits limpios sin salir del diff</h3>
+      </div>
+      <div class="body">
+        <p><kbd>space</kbd> stagea la línea o la selección: refiner construye el patch y se lo pasa a <code>git apply --cached</code>. Un cambio grande de un agente se parte en commits que se entienden.</p>
+        <p>Diff unificado, SPLIT o el fichero tal cual, con syntax highlighting, y un minimapa que dice dónde hay cambios, staging y threads.</p>
+      </div>
+      <figure><img src="../img/es/split-crop.webp" width="2620" height="840" loading="lazy" alt="Vista SPLIT con threads"></figure>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Por qué en el terminal</h2>
+    <p class="sub">refiner no sustituye nada de lo que ya usas: se pone encima.</p>
+    <div class="why">
+      <div>
+        <h3>Tu git y tu Claude Code</h3>
+        <p>Worktrees de git normales y el <code>claude</code> que ya tienes, con tu cuenta y tu configuración. Si cierras refiner, todo sigue ahí.</p>
+      </div>
+      <div>
+        <h3>La configuración vive en el repo</h3>
+        <p><code>refiner.toml</code>, <code>.worktreeinclude</code> y los threads se commitean. El equipo comparte cómo se prepara un worktree y qué se está revisando.</p>
+      </div>
+      <div>
+        <h3>Teclado, Linux y macOS</h3>
+        <p>Dentro de tmux, por SSH o en tu terminal de siempre. No hace falta el ratón ni una app de escritorio.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="center">
+  <div class="wrap">
+    <h2>También en el navegador</h2>
+    <p class="sub"><code>refiner web localhost:4200</code> abre Chrome sobre tu app con un overlay estilo Figma. <kbd>C</kbd>, click en un elemento, y el thread queda pegado a él, con una captura y el fichero del componente. El agente lo arregla y vuelve a fotografiarlo para comprobarlo.</p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap center">
+    <h2>A tu gusto</h2>
+    <p class="sub">Cuatro temas de serie que <kbd>t</kbd> prueba en vivo sobre tu diff, paleta y sintaxis configurables, tu editor en la línea del cursor y lazygit en una ventana flotante.</p>
+  </div>
+  <div class="wrap themes">
+    <figure><img src="../img/es/light.webp" width="2400" height="1416" loading="lazy" alt="Tema gruvbox-light"><figcaption>gruvbox-light</figcaption></figure>
+    <figure><img src="../img/es/vesper.webp" width="2400" height="1416" loading="lazy" alt="Tema vesper"><figcaption>vesper</figcaption></figure>
+  </div>
+</section>
+
+<section id="teclas">
+  <div class="wrap">
+    <h2>Las teclas que importan</h2>
+    <p class="sub">Sin barra de atajos ocupando una fila: el resto está detrás de <kbd>k</kbd>.</p>
+    <div class="keys">
+      <div><kbd>W</kbd><span>menú de worktrees</span></div>
+      <div><kbd>ctrl+↑↓</kbd><span>cambiar de worktree</span></div>
+      <div><kbd>ctrl+space</kbd><span>entrar y salir de Claude</span></div>
+      <div><kbd>w</kbd><span>panel de worktrees</span></div>
+      <div><kbd>enter</kbd><span>nuevo thread · abrir tarjeta</span></div>
+      <div><kbd>R</kbd><span>que Claude lo responda</span></div>
+      <div><kbd>r</kbd><span>responder</span></div>
+      <div><kbd>x</kbd><span>resolver</span></div>
+      <div><kbd>c</kbd><span>todos los threads</span></div>
+      <div><kbd>space</kbd><span>stage / unstage</span></div>
+      <div><kbd>tab</kbd><span>DIFF · SPLIT · NORMAL</span></div>
+      <div><kbd>k</kbd><span>todas las demás</span></div>
+    </div>
+  </div>
+</section>
+
+<section id="instalar">
+  <div class="wrap">
+    <h2>Instalar</h2>
+    <p class="sub">Compila un binario único y lo deja en tu <code>PATH</code>. Las skills le enseñan a Claude Code a revisar y a resolver threads.</p>
+    <div class="install">
+      <div class="term">
+        <header><span>instalar</span><button class="copy-btn" data-copy="install-cmds">Copiar</button></header>
+<pre id="install-cmds"><span class="p">$ </span>git clone https://github.com/aromero86/refiner
+<span class="p">$ </span>cd refiner && bun install
+<span class="p">$ </span>bun run install-local
+<span class="p">$ </span>bun run install-skills</pre>
+      </div>
+      <div class="term">
+        <header><span>usar</span><button class="copy-btn" data-copy="use">Copiar</button></header>
+<pre id="use"><span class="c"># en cualquier repo git</span>
+<span class="p">$ </span>refiner
+<span class="c"># la rama actual contra main</span>
+<span class="p">$ </span>refiner main
+<span class="c"># review de la interfaz</span>
+<span class="p">$ </span>refiner web localhost:4200</pre>
+      </div>
+    </div>
+    <p class="req">Requiere <a href="https://bun.sh">Bun</a> 1.3+ y git. Claude Code, tmux o zellij y lazygit son opcionales: refiner los usa si están.</p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>refiner · MIT · Bun + <a href="https://opentui.com">OpenTUI</a></span>
+    <span><a href="https://github.com/aromero86/refiner">GitHub</a> · <a href="https://github.com/aromero86/refiner/tree/master/docs/es">Documentación</a></span>
+  </div>
+</footer>
+
+<script>
+  for (const b of document.querySelectorAll('.copy-btn')) {
+    b.addEventListener('click', async () => {
+      const text = [...document.getElementById(b.dataset.copy).childNodes]
+        .filter((n) => !(n.classList && n.classList.contains('p')))
+        .map((n) => n.textContent).join('')
+        .split('\n').filter((l) => !l.startsWith('#')).join('\n')
+      await navigator.clipboard.writeText(text)
+      b.textContent = 'Copiado'
+      setTimeout(() => (b.textContent = 'Copiar'), 1500)
+    })
+  }
+</script>
+</body>
+</html>

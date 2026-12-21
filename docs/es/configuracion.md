@@ -1,12 +1,14 @@
 # Personalizar
 
+[English](../configuration.md)
+
 La configuración vive en `~/.config/refiner/config.toml` (o
 `$XDG_CONFIG_HOME/refiner/config.toml`). **Ese fichero no existe hasta que lo creas**
 — refiner nunca lo escribe, solo lo lee al arrancar. Sin él usa los defaults
 (Gruvbox Dark, y `$VISUAL` / `$EDITOR` / `nvim` como editor), y los campos ausentes
 también caen a default, así que puedes poner solo lo que quieras cambiar.
 
-En el repo tienes [`config.example.toml`](../config.example.toml) con **todas** las
+En el repo tienes [`config.example.toml`](../../config.example.toml) con **todas** las
 claves comentadas y sus valores por defecto:
 
 ```bash
@@ -91,7 +93,7 @@ que un emoji de 2 celdas no descuadra los nombres.
 
 ## Temas
 
-`t` abre el selector. Vienen tres paletas de serie:
+`t` abre el selector. Vienen cuatro paletas de serie:
 
 | Nombre | Qué es |
 |--------|--------|
@@ -110,7 +112,7 @@ lo hayas hecho, manda el fichero. Las claves de color sueltas (`focus = "#ff00ff
 `[syntax]`) son tuyas y se aplican **encima** de cualquier tema, también al cambiar
 de tema con `t`.
 
-En [`themes/`](../themes/) hay además paletas listas para copiar al config —
+En [`themes/`](../../themes/) hay además paletas listas para copiar al config —
 `omarchy.toml` es la ochre cálida con la que refiner nació. Solo llevan el chrome;
 los colores de sintaxis caen a los grupos Gruvbox de serie.
 
