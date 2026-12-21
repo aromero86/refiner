@@ -20,6 +20,7 @@ import {
   editorInvocation,
   hasClaudeConversation,
   openClaude,
+  openTerminal,
   terminalArgv,
   tmuxPopupArgs,
   zellijFloatingArgs,
@@ -204,4 +205,26 @@ test('openClaude reports a missing terminal instead of failing silently', () => 
   app.terminal = ['no-such-terminal-xyz']
   openClaude(app)
   expect(app.err?.message).toContain('terminal not found: no-such-terminal-xyz')
+})
+
+test('openTerminal runs the configured shell in the worktree', async () => {
+  const dir = realpathSync(await mkdtemp(join(tmpdir(), 'refiner-shell-')))
+  try {
+    const out = join(dir, 'called')
+    const fake = join(dir, 'fake-term')
+    await Bun.write(fake, `#!/bin/sh\nprintf '%s\\n' "$PWD" "$@" > '${out}.tmp'\nmv '${out}.tmp' '${out}'\n`)
+    await chmod(fake, 0o755)
+    const app = new App({ mode: Mode.Uncommitted, target: '' }, new Store())
+    app.root = dir
+    app.terminal = [fake]
+    app.shell = ['fish', '--private']
+    openTerminal(app)
+    expect(app.err).toBeNull()
+
+    const end = Date.now() + 3000
+    while (!(await Bun.file(out).exists()) && Date.now() < end) await Bun.sleep(10)
+    expect((await Bun.file(out).text()).trim().split('\n')).toEqual([dir, 'fish', '--private'])
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })

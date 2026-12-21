@@ -155,3 +155,26 @@ test('terminal: config.toml, else $TERMINAL, else xdg-terminal-exec', async () =
     else process.env['TERMINAL'] = saved
   }
 })
+
+test('shell: config.toml, else $SHELL, else sh', async () => {
+  const saved = process.env['SHELL']
+  try {
+    await Bun.write(cfg, '')
+    delete process.env['SHELL']
+    expect((await loadConfig(cfg)).shell).toEqual(['sh'])
+    process.env['SHELL'] = '/bin/zsh'
+    expect((await loadConfig(cfg)).shell).toEqual(['/bin/zsh'])
+    await Bun.write(cfg, 'shell = "fish --private"\n')
+    expect((await loadConfig(cfg)).shell).toEqual(['fish', '--private'])
+  } finally {
+    if (saved === undefined) delete process.env['SHELL']
+    else process.env['SHELL'] = saved
+  }
+})
+
+test('worktree_dir: next to the main worktree unless the file says otherwise', async () => {
+  await Bun.write(cfg, 'worktree_dir = 3\n')
+  expect((await loadConfig(cfg)).worktreeDir).toBe('..')
+  await Bun.write(cfg, 'worktree_dir = "~/worktrees"\n')
+  expect((await loadConfig(cfg)).worktreeDir).toBe('~/worktrees')
+})

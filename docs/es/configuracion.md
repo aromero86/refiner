@@ -32,6 +32,14 @@ cp config.example.toml ~/.config/refiner/config.toml
 Solo tmux y zellij respetan `popup_*`: sin multiplexor el proceso hijo se queda la
 pantalla entera y no hay nada que dimensionar.
 
+**Terminal y worktrees**
+
+| Clave | Default | Qué hace |
+|-------|---------|----------|
+| `terminal` | `$TERMINAL` → `xdg-terminal-exec` | La terminal que `a` (Claude) y `T` (una shell) abren en una ventana nueva. Se parte por espacios. |
+| `shell` | `$SHELL` → `sh` | Lo que ejecuta `T` en ella. Se parte por espacios. |
+| `worktree_dir` | `".."` | La carpeta donde `n` crea los worktrees, cada uno con nombre `<repo>-<rama>`. Relativa al worktree principal, absoluta o con `~`; si no existe, se crea. Si la pones dentro del repo (`".worktrees"`), añádela a `.gitignore`, o cada cambio ahí refrescará la vista del principal. |
+
 **Tema**
 
 | Clave | Default | Qué hace |

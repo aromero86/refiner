@@ -339,7 +339,21 @@ export function terminalArgv(
 export function openClaude(app: App): void {
   const name = basename(app.root)
   const resume = hasClaudeConversation(app.root)
-  const argv = terminalArgv(app.terminal, app.root, `claude · ${name}`, claudeArgv(name, resume))
+  openWindow(app, `claude · ${name}`, claudeArgv(name, resume))
+}
+
+/**
+ * openTerminal opens a new terminal window with a shell in the current worktree
+ * (`T`). The same independent window as `openClaude`'s, with the worktree's
+ * ports in its environment.
+ */
+export function openTerminal(app: App): void {
+  openWindow(app, basename(app.root), app.shell)
+}
+
+/** Starts `command` in a detached terminal window in the current worktree. */
+function openWindow(app: App, title: string, command: readonly string[]): void {
+  const argv = terminalArgv(app.terminal, app.root, title, command)
   if (Bun.which(argv[0]!) === null) {
     app.err = new Error(`terminal not found: ${argv[0]} — set \`terminal\` in config.toml`)
     return

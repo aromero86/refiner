@@ -61,8 +61,8 @@ async function main(): Promise<void> {
   // Must run before anything reaches into OpenTUI's asset resolution.
   configureAssetRoot()
 
-  const { theme, themeName, themeOverrides, editor, popup, icons, terminal, watch, warning } =
-    await loadConfig()
+  const config = await loadConfig()
+  const { theme, themeName, themeOverrides, editor, popup, icons, watch, warning } = config
   if (warning) process.stderr.write(`warning: ${warning}\n`)
   // The config's palette goes up first so anything that renders before the app
   // exists is already themed; `initTheme` below re-resolves it once state.json
@@ -84,7 +84,9 @@ async function main(): Promise<void> {
   app.editor = editor
   app.popup = popup
   app.icons = icons
-  app.terminal = terminal
+  app.terminal = config.terminal
+  app.shell = config.shell
+  app.worktreeDir = config.worktreeDir
 
   const renderer = await createCliRenderer({
     // The console overlay would swallow keys we bind; errors surface in the

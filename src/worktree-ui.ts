@@ -18,6 +18,7 @@
  * live.
  */
 
+import { homedir } from 'node:os'
 import { basename, relative } from 'node:path'
 import { Focus, type App, type WorktreeRow } from './app.ts'
 import {
@@ -333,10 +334,14 @@ export function creationPreview(app: App, name: string): { path: string; shown: 
   const main = p?.rows.find((r) => r.wt.main)
   const branch = name.trim()
   if (!p || !main || branch === '') return null
-  const path = worktreePathFor(main.wt.path, branch)
+  const path = worktreePathFor(main.wt.path, branch, app.worktreeDir)
   // Relative to the main worktree: `../app-feat-x` says where it lands in the
-  // width of one row, where the absolute path rarely fits.
-  return { path, shown: relative(main.wt.path, path) }
+  // width of one row, where the absolute path rarely fits. Further away than
+  // that (`worktree_dir`), a chain of `../` says nothing and `~/…` does.
+  const rel = relative(main.wt.path, path)
+  const home = homedir()
+  const far = path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path
+  return { path, shown: rel.startsWith('../../') ? far : rel }
 }
 
 /**

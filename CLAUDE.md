@@ -212,7 +212,7 @@ first-parent line is `empty`, never `merged`, so a fresh worktree handed to an
 agent is never cleaned up. The watcher asks git for the git dir: in a linked
 worktree `<root>/.git` is a FILE. Creation (`n`) puts the new worktree NEXT TO
 the main one, never inside it (the main root's recursive watcher would wake on an
-agent's every edit), and passes `--no-track`: the base is usually `origin/main`,
+agent's every edit) unless config.toml's `worktree_dir` says otherwise, and passes `--no-track`: the base is usually `origin/main`,
 and as an upstream it would make `git pull` on the feature pull main into it.
 `test/worktrees.test.ts` pins all of it.
 
@@ -505,6 +505,7 @@ worktree's — but interactively, with none to continue, it exits with
 which is how this was first tested wrong). So `hasClaudeConversation` decides
 from Claude Code's session dir, read in the fail-soft direction. How a terminal takes a directory differs per terminal;
 `terminalArgv` spells out the known ones and the spawn's `cwd` covers the rest.
+`T` (`openTerminal`) opens the same window with the user's shell instead.
 
 In the multiplexer paths the child must NOT inherit our stdio — the renderer still
 owns the terminal, so a tmux error message would be painted straight over the UI.

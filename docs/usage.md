@@ -116,12 +116,14 @@ With `a`, instead, Claude opens in a new terminal
 window, in its folder, with `claude -n <worktree>`. If that worktree already has a
 saved conversation, it adds `-c` to resume it; that way each worktree has its own.
 The window is independent: closing refiner or switching worktrees does not close it. The terminal comes from `$TERMINAL` (or `terminal` in `config.toml`).
+`T` opens the same kind of window with your shell (`shell` in `config.toml`).
 
 To create one: `n` in the `W` menu asks for the branch name and creates it next to
 the main repo (`../<repo>-<branch>`, outside it so that what an agent does
 there does not refresh the main worktree's view), and refiner enters it. If the branch does not
 exist, it starts from the base branch (`origin/main`…) with no upstream, so that a `git pull`
-does not bring you main; if it exists, it is checked out.
+does not bring you main; if it exists, it is checked out. `worktree_dir` in
+`config.toml` changes the directory they are created in.
 
 ### Setting up each worktree
 
@@ -156,7 +158,7 @@ archive = "docker compose down"                       # before deleting it
   does not change between sessions: `bun run dev --port $REFINER_PORT` runs several
   worktrees at once without clashes.
 
-The setup, the archive, each worktree's Claude and the `a` window get
+The setup, the archive, each worktree's Claude and the `a` and `T` windows get
 `REFINER_PORT`, `REFINER_WORKTREE_PATH`, `REFINER_WORKTREE_NAME` and
 `REFINER_ROOT_PATH` (the main worktree). What the setup and the archive print
 goes to `.git/refiner/logs/<worktree>.log`, and the assigned ports to

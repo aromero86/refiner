@@ -16,7 +16,7 @@ import { App, Focus, ViewMode } from './app.ts'
 import { flatten } from './tree.ts'
 import { keyString } from './keys.ts'
 import { BUILTIN_THEMES } from './theme.ts'
-import { openClaude, openEditor, openLazygit, openSerie } from './externals.ts'
+import { openClaude, openEditor, openLazygit, openSerie, openTerminal } from './externals.ts'
 import { toggleFullStage, toggleStaged } from './staging.ts'
 import { handleFinderKey, openFinder } from './finder.ts'
 import { handleWorktreeKey, openWorktreeMenu, reloadPicker, stepWorktree, toggleWorktreePanel } from './worktree-ui.ts'
@@ -228,6 +228,9 @@ function handleGlobalKey(app: App, renderer: CliRenderer, key: string): boolean 
       // A new terminal window with Claude in this worktree. Not a popup: it
       // outlives refiner, and nothing here waits for it.
       openClaude(app)
+      return true
+    case 'T':
+      openTerminal(app)
       return true
     case 't':
       // Opens on the palette in force, so ↑↓ moves away from where you are

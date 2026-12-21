@@ -8,7 +8,7 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { existsSync, realpathSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { App, Focus, type ClaudeHost } from '../src/app.ts'
 import { Store } from '../src/comments.ts'
@@ -423,6 +423,22 @@ async function naming(name: string): Promise<App> {
 test('worktreePathFor: a sibling of the main worktree, slashes flattened', () => {
   expect(worktreePathFor('/r/app', 'feat/login')).toBe('/r/app-feat-login')
   expect(worktreePathFor('/r/app', 'fix')).toBe('/r/app-fix')
+})
+
+test('worktreePathFor: worktree_dir is relative to the main worktree, absolute or under ~', () => {
+  expect(worktreePathFor('/r/app', 'fix', '../trees')).toBe('/r/trees/app-fix')
+  expect(worktreePathFor('/r/app', 'fix', '.worktrees')).toBe('/r/app/.worktrees/app-fix')
+  expect(worktreePathFor('/r/app', 'fix', '/w')).toBe('/w/app-fix')
+  expect(worktreePathFor('/r/app', 'fix', '~/w')).toBe(join(homedir(), 'w', 'app-fix'))
+})
+
+test('n creates the worktree in worktree_dir, making the directory', async () => {
+  const app = await naming('feat')
+  app.worktreeDir = '../trees/deep'
+  handleWorktreeKey(app, 'enter')
+  const path = join(base, 'trees', 'deep', 'repo-feat')
+  await until(() => app.root === path && !app.switching)
+  expect((await listWorktrees()).map((w) => w.path)).toContain(path)
 })
 
 test('n creates a new branch from the base, untracked, and switches into it', async () => {

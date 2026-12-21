@@ -679,6 +679,10 @@ export class App {
   icons: IconConfig = defaultConfig().icons
   /** The terminal `a` opens Claude in. */
   terminal: string[] = defaultConfig().terminal
+  /** What `T` runs in it. */
+  shell: string[] = defaultConfig().shell
+  /** Where `n` creates worktrees, as config.toml wrote it. */
+  worktreeDir: string = defaultConfig().worktreeDir
 
   inputs: TextInputs = NO_INPUTS
   claude: ClaudeHost = NO_CLAUDE

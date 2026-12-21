@@ -65,6 +65,7 @@ editar y no abrir el editor. Fuera de una tarjeta vuelven a ser las de siempre.
 | `g` | Abrir lazygit |
 | `ctrl+space` | Escribir en el Claude de este worktree (lo arranca si no está, retomando su última conversación); dentro, la misma tecla vuelve a los archivos — todas las demás teclas son de Claude, `ctrl+c` incluido |
 | `a` | Claude en una terminal nueva, en este worktree y con su nombre — retoma su última conversación |
+| `T` | Una shell en una terminal nueva, en este worktree |
 | `w` | Mostrar u ocultar el panel de worktrees, a la izquierda del árbol |
 | `ctrl+↑ ctrl+↓` | Worktree anterior / siguiente, desde cualquier sitio, Claude incluido |
 | `W` | Menú de worktrees: `↑↓` elige, `enter` cambia a uno, `n` crea uno, `D` borra uno, `C` borra todos los mergeados limpios, `esc` cierra |

@@ -65,6 +65,7 @@ edits instead of opening the editor. Off a card they are the usual ones again.
 | `g` | Open lazygit |
 | `ctrl+space` | Write in this worktree's Claude (starts it if it is not running, resuming its last conversation); inside, the same key goes back to the files. Every other key belongs to Claude, `ctrl+c` included |
 | `a` | Claude in a new terminal, in this worktree and with its name; it resumes its last conversation |
+| `T` | A shell in a new terminal, in this worktree |
 | `w` | Show or hide the worktrees panel, to the left of the tree |
 | `ctrl+↑ ctrl+↓` | Previous / next worktree, from anywhere, Claude included |
 | `W` | Worktrees menu: `↑↓` picks, `enter` switches to one, `n` creates one, `D` deletes one, `C` deletes all the clean merged ones, `esc` closes |

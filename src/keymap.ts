@@ -102,6 +102,7 @@ export const KEYMAP: readonly KeySection[] = [
         keys: 'a',
         what: 'Claude in a new terminal window, in this worktree and named after it — resumes its last conversation',
       },
+      { keys: 'T', what: 'a shell in a new terminal window, in this worktree' },
       { keys: 's', what: 'open serie — the commit graph' },
       { keys: 'k', what: 'this help (? works too)' },
       {

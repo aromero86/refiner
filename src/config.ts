@@ -69,11 +69,18 @@ export interface Config {
   popup: PopupConfig
   icons: IconConfig
   /**
-   * The terminal `a` opens Claude in, already split: config.toml's `terminal`,
+   * The terminal `a` (Claude) and `T` (a shell) open, already split: config.toml's `terminal`,
    * else $TERMINAL, else `xdg-terminal-exec` (the freedesktop default-terminal
    * launcher). Never empty.
    */
   terminal: string[]
+  /** What `T` runs in that terminal, already split: `shell`, else $SHELL, else `sh`. Never empty. */
+  shell: string[]
+  /**
+   * The directory `n` creates worktrees in, as written: relative to the main
+   * worktree, absolute, or under `~`. Resolved by `worktreePathFor`.
+   */
+  worktreeDir: string
   /**
    * Reload by itself when an agent, the VSCode extension or git changes something
    * under refiner. Off falls back to pressing `r`.
@@ -159,6 +166,22 @@ function resolveTerminal(configured: unknown): string[] {
   return parts.length > 0 ? parts : ['xdg-terminal-exec']
 }
 
+function resolveShell(configured: unknown): string[] {
+  const raw =
+    (typeof configured === 'string' && configured.trim() !== '' ? configured : '') ||
+    process.env['SHELL'] ||
+    'sh'
+  const parts = raw.trim().split(/\s+/).filter((p) => p !== '')
+  return parts.length > 0 ? parts : ['sh']
+}
+
+/** Next to the main worktree. */
+export const DEFAULT_WORKTREE_DIR = '..'
+
+function resolveWorktreeDir(value: unknown): string {
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : DEFAULT_WORKTREE_DIR
+}
+
 function resolveLineStyle(command: string[], configured: unknown): LineStyle {
   if (configured === 'plus' || configured === 'suffix' || configured === 'none') {
     return configured
@@ -178,6 +201,8 @@ export function defaultConfig(): Config {
     popup: { widthPct: DEFAULT_POPUP_PCT, heightPct: DEFAULT_POPUP_PCT },
     icons: { ...DEFAULT_ICONS },
     terminal: resolveTerminal(undefined),
+    shell: resolveShell(undefined),
+    worktreeDir: DEFAULT_WORKTREE_DIR,
     watch: true,
   }
 }
@@ -242,6 +267,8 @@ export async function loadConfig(path = configPath()): Promise<Config> {
     popup,
     icons: resolveIcons(obj['icons']),
     terminal: resolveTerminal(obj['terminal']),
+    shell: resolveShell(obj['shell']),
+    worktreeDir: resolveWorktreeDir(obj['worktree_dir']),
     watch: typeof obj['watch'] === 'boolean' ? obj['watch'] : true,
   }
 }

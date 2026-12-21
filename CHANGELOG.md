@@ -11,6 +11,11 @@ Como no hay tags todavía, cada versión lista los commits que la componen.
 
 ### Añadido
 
+- **Una terminal en el worktree (`T`)**: abre una ventana nueva con tu shell en el
+  worktree actual, independiente de refiner. `shell` en `config.toml` cambia lo que
+  ejecuta; `terminal`, dónde.
+- **`worktree_dir`** en `config.toml`: la carpeta donde `n` crea los worktrees. Por
+  defecto, como hasta ahora, al lado del principal.
 - **Worktrees que se preparan solos**: `refiner.toml` dice qué ejecutar al crear un
   worktree (`[worktree] setup`) y antes de borrarlo (`archive`), y
   `.worktreeinclude` qué ficheros ignorados copiar del principal (`.env`). Cada

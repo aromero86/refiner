@@ -11,8 +11,10 @@
  * `git fetch`. `lastFetch()` is there so the picker can say how old that is.
  */
 
-import { basename, dirname, join } from 'node:path'
+import { homedir } from 'node:os'
+import { basename, join, resolve } from 'node:path'
 import { stat } from 'node:fs/promises'
+import { DEFAULT_WORKTREE_DIR } from './config.ts'
 
 export interface Worktree {
   /** Absolute path, exactly as git reports it. */
@@ -269,14 +271,18 @@ export async function pruneWorktrees(): Promise<void> {
 }
 
 /**
- * Where a new worktree for `branch` goes: next to the main one, named after
- * both (`app` + `feat/x` → `../app-feat-x`). Outside the main worktree on
- * purpose — nested inside it, every edit an agent made there would wake the
- * main worktree's recursive watcher.
+ * Where a new worktree for `branch` goes: into `dir`, named after the main one
+ * and the branch (`app` + `feat/x` → `../app-feat-x`). `dir` is config.toml's
+ * `worktree_dir`: relative to the main worktree, absolute, or under `~`.
+ *
+ * The default is outside the main worktree on purpose — nested inside it, every
+ * edit an agent made there would wake the main worktree's recursive watcher,
+ * unless git ignores the directory.
  */
-export function worktreePathFor(mainPath: string, branch: string): string {
+export function worktreePathFor(mainPath: string, branch: string, dir = DEFAULT_WORKTREE_DIR): string {
   const slug = branch.replace(/[/\\]+/g, '-').replace(/^[-.]+/, '')
-  return join(dirname(mainPath), `${basename(mainPath)}-${slug}`)
+  const parent = resolve(mainPath, dir.replace(/^~(?=\/|$)/, homedir()))
+  return join(parent, `${basename(mainPath)}-${slug}`)
 }
 
 /** git's own verdict on a branch name, so the rules are never ours to get wrong. */

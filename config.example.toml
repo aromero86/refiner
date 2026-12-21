@@ -41,6 +41,16 @@
 # alacritty, wezterm y gnome-terminal; a cualquier otro, el comando al final.
 # terminal = "kitty"
 
+# Lo que ejecuta `T` en esa misma terminal: una ventana nueva en el worktree actual.
+# Sin esta clave: $SHELL y, si no, sh. Se parte por espacios.
+# shell = "fish"
+
+# Carpeta donde `n` (en el menú de `W`) crea los worktrees, con nombre <repo>-<rama>.
+# Relativa al worktree principal, absoluta o con `~`; si no existe, se crea. Dentro
+# del repo (".worktrees"), añádela a .gitignore o cada cambio de un agente ahí
+# refrescará la vista del principal.
+# worktree_dir = ".."
+
 # Recargar solo cuando un agente, la extensión de VSCode o git cambian algo bajo
 # refiner (vigila `.refiner/` y `.git/`). A false, refrescas tú con `r`.
 # watch = true
